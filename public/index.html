@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+
+  <!-- 字体 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet" />
+
+  <!-- 代码高亮 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- ====== 开场欢迎页（点击任意处进入）====== -->
+  <div id="splash">
+    <div class="splash-inner">
+      <div class="splash-eyebrow">AI 时代软件工程人才培养 · 虚拟仿真实训</div>
+      <h1 class="splash-title">AI 时代的软件工程师</h1>
+      <p class="splash-def">指挥 <b>AI</b> 完成软件交付的人。</p>
+      <p class="splash-sub">你，不必从零写完所有代码。</p>
+      <button class="splash-enter" id="splash-enter">进入数字工厂 →</button>
+      <div class="splash-hint">点击任意处进入</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var s = document.getElementById('splash');
+      if (!s) return;
+      var gone = false;
+      function go() {
+        if (gone) return; gone = true;
+        s.classList.add('gone');
+        setTimeout(function () { s.remove(); }, 650);
+      }
+      s.addEventListener('click', go);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') go();
+      });
+    })();
+  </script>
+
+  <div id="factory">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo yuwei" aria-hidden="true"></span>
+        <span class="brand-name">AI 时代软件工程人才培养 · 虚拟仿真实训</span>
+      </div>
+      <div class="player">
+        <span id="mode-badge" class="mode-badge"></span>
+        <span class="player-id">实习工程师 · #2026</span>
+      </div>
+    </header>
+
+    <!-- ====== 首页 ====== -->
+    <section id="home" class="page">
+      <div class="hero">
+        <span class="hero-mark" aria-hidden="true"></span>
+        <div class="hero-inner">
+          <div class="hero-kicker"><span class="yuwei"></span>卷一 · AI 时代软件工程人才培养</div>
+          <h1>培养你成为<br>能驾驭 <span class="hl-ai">AI</span> 完成软件交付的工程师</h1>
+          <div class="hero-rule" aria-hidden="true"><span class="yuwei"></span></div>
+          <p class="tagline">AI 把活快速跑通 · 流程保证工程规范 · 每一步想学就能深学</p>
+          <button class="cta" id="start-btn">开始实训 · 校园失物招领系统 <span class="cta-arrow">❯</span></button>
+        </div>
+      </div>
+
+      <div class="flow">
+        <div class="flow-head">AI 时代，做一个软件分这 6 步 —— 每一步都能当场看到成果，也能深入去学</div>
+        <div class="flow-grid" id="flow-grid"></div>
+      </div>
+    </section>
+
+    <!-- ====== 工位页 ====== -->
+    <section id="node-page" class="page" hidden>
+      <button class="back" id="back-btn">← 返回流水线</button>
+      <div id="node-floating-ui"></div>
+      <div id="node-content"></div>
+    </section>
+
+    <!-- ====== 章节学习页（从课程目录跳转而来）====== -->
+    <section id="lesson-page" class="page" hidden>
+      <button class="back" id="lesson-back">← 返回工位</button>
+      <div id="lesson-content"></div>
+    </section>
+
+    <!-- ====== 能力画像底栏 ====== -->
+    <footer class="dock">
+      <button class="dock-toggle" id="dock-toggle">
+        <span>📊 能力画像</span>
+        <span id="portrait-hint" class="dock-hint">完成第 1 步后生成</span>
+      </button>
+      <div id="portrait-panel" class="portrait-panel" hidden>
+        <div class="portrait-grid">
+          <canvas id="radar" width="300" height="300"></canvas>
+          <div class="portrait-text">
+            <h3>软件工程能力画像</h3>
+            <p class="portrait-sub">基于你在每一步的真实决策行为生成 —— 不是测验分，是行为证据</p>
+            <div id="dims" class="dims"></div>
+            <div class="advice" id="advice">完成各工位后，这里会根据你的真实行为给出培养建议。</div>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast-area" class="toast-area"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
