@@ -34,6 +34,7 @@ export function openNode(id) {
   const n = NODES[id - 1];
   if (n.kind === 'requirements') renderNode1(n);
   else if (n.id === 2) renderNode2(n);
+  else if (n.id === 5) renderNode5(n);
   else if (n.kind === 'acceptance') renderNode6(n);
   else renderGenerateNode(n);
   playIntro(n); // 叠一层"砸字"开场动画，内容已在底下就绪
@@ -729,9 +730,10 @@ const NODE_STEPS = {
     { k: 4, label: '定位修改' },
   ],
   5: [
-    { k: 1, label: '读代码' },
-    { k: 2, label: '测评审' },
-    { k: 3, label: '定修复' },
+    { k: 1, label: '链接能发吗' },
+    { k: 2, label: '上线缺什么' },
+    { k: 3, label: '怎么交付' },
+    { k: 4, label: '出上线报告' },
   ],
   6: [
     { k: 1, label: '客户验收' },
@@ -1836,6 +1838,444 @@ async function genNode2TaskBook(n) {
     out.innerHTML = errHTML(e.message);
     $('n2-gen-book').disabled = false;
   }
+}
+
+// ===========================================================================
+//  节点 5：部署上线（4 子阶段：链接能发吗 → 上线缺什么 → 怎么交付 → 出上线报告）
+//  设计原则：固定训练目标，不固定题目内容。AI 按上下文动态出题。
+//  跟节点 1 一样用 /api/chat（角色：deploy_link / deploy_check / deploy_path）取题，
+//  最后一步用 /api/generate 任务：deployReport 出 7 段交付报告。
+// ===========================================================================
+
+function setDeployStepper(phase) {
+  setNodeStepper(5, phase);
+}
+
+// 拼接"项目上下文"：给阶段 1 / 2 / 3 的 AI 出题用
+// 这里要带上：项目名、目标用户、技术栈、第 4 步生成的本地地址、需求/任务书/ER 摘要
+function deployContext() {
+  const tech = local.codeTech || {};
+  const techLines = Object.keys(tech).length
+    ? Object.entries(tech).map(([k, v]) => `- ${k}: ${v}`).join('\n')
+    : '（学生没明确选技术栈，按"AI 定"默认：Node + Express + 静态前端）';
+  return [
+    contextSoFar() || '（暂无前置工位成果摘要）',
+    '',
+    '【项目本地运行信息】',
+    `项目名：${(NODES[0] && NODES[0].title) || '当前项目'}`,
+    `技术栈：\n${techLines}`,
+    `本地地址：http://localhost:3000 （Node 默认可由 npm start 启动）`,
+    `第 4 步已生成的产物：${local.projectFiles && local.projectFiles.length ? local.projectFiles.length + ' 个项目文件' : '暂无'}`,
+    `第 4 步本地启动方式：npm install && npm start`,
+    '',
+    '【学生说明（可选）】',
+    local.deployNote || '（暂无）',
+  ].join('\n');
+}
+
+function renderNode5(n) {
+  local.deploy = local.deploy || {
+    phase: 1,
+    linkHistory: [],
+    checkHistory: [],
+    pathHistory: [],
+    linkQuestion: null,
+    linkOptions: null,
+    linkAnswer: null,
+    linkFeedback: null,
+    checkQuestion: null,
+    checkOptions: null,
+    checkAnswers: null,
+    checkFeedback: null,
+    pathQuestion: null,
+    pathOptions: null,
+    pathAnswer: null,
+    pathNote: null,
+    pathFeedback: null,
+    report: null,
+  };
+  content().innerHTML = `
+    ${headHTML(n)}
+    <p class="brief-lite">本工位会带你完成 4 件事：<b>① 链接能发吗 → ② 上线缺什么 → ③ 怎么交付 → ④ 出上线报告</b>。
+    AI 部署导师会按你前面 1-4 步的<b>真实项目、真实技术栈</b>动态出题。</p>
+    <div id="n5-shell"></div>`;
+  renderNode5Phase(n);
+}
+
+function renderNode5Phase(n) {
+  setDeployStepper(local.deploy.phase);
+  const shell = $('n5-shell');
+  shell.innerHTML = `<div id="n5-body"></div><div id="n5-out"></div>`;
+  const phase = local.deploy.phase;
+  if (phase === 1) renderNode5Link(n);
+  else if (phase === 2) renderNode5Check(n);
+  else if (phase === 3) renderNode5Path(n);
+  else if (phase === 4) renderNode5Report(n);
+  scrollIntoWork(shell);
+}
+
+// ─────────────────────────────────────────────────────────
+// 阶段 1：链接能发吗（单选，AI 出一道题）
+// ─────────────────────────────────────────────────────────
+function renderNode5Link(n) {
+  const body = $('n5-body');
+  body.innerHTML = `
+    <div class="decision deploy-card">
+      <div class="label">第 1 步 · 链接能发吗？</div>
+      <p class="q">第 4 步你已经把项目跑起来了，地址是 <code>http://localhost:3000</code>。<b>现在问题是：把这个地址发给目标用户/老师/同学，他能在自己电脑上打开吗？</b></p>
+      <p class="deploy-hint">AI 部署导师会按你前面 1-4 步的<b>真实项目、目标用户、技术栈</b>出题。不是写死的失物招领题目。</p>
+      <div id="deploy-link-area">${loadingHTML('AI 部署导师正在按你前面的项目出题…')}</div>
+    </div>`;
+  fetchDeployQuiz(n, 'deploy_link', []).then((q) => {
+    local.deploy.linkQuestion = q.question;
+    local.deploy.linkOptions = q.options;
+    local.deploy.linkHistory.push({ role: 'assistant', content: JSON.stringify(q) });
+    renderDeployLinkQuiz(body);
+  }).catch((e) => { $('deploy-link-area').innerHTML = errHTML(e.message); });
+}
+
+function renderDeployLinkQuiz(body) {
+  const area = $('deploy-link-area');
+  const opts = local.deploy.linkOptions || [];
+  area.innerHTML = `
+    <div class="q">${escapeHtml(local.deploy.linkQuestion)}</div>
+    <div class="opt-list">
+      ${opts.map((o) => `
+        <div class="opt radio" data-id="${escapeHtml(o.id)}" tabindex="0" role="radio" aria-checked="false">
+          <span class="box"></span>
+          <div class="o-text"><div class="o-label">${escapeHtml(o.label)}</div></div>
+        </div>`).join('')}
+    </div>
+    <div class="decision-submit">
+      <button id="n5-link-submit" disabled>让 AI 部署导师点评</button>
+    </div>
+    <div id="n5-link-fb"></div>
+  `;
+  const btn = $('n5-link-submit');
+  area.querySelectorAll('.opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      area.querySelectorAll('.opt').forEach((o) => { o.classList.remove('sel'); o.setAttribute('aria-checked', 'false'); });
+      opt.classList.add('sel');
+      opt.setAttribute('aria-checked', 'true');
+      btn.disabled = false;
+    });
+  });
+  btn.addEventListener('click', async () => {
+    const sel = area.querySelector('.opt.sel');
+    if (!sel) return;
+    const id = sel.dataset.id;
+    const label = sel.querySelector('.o-label').textContent.trim();
+    btn.disabled = true;
+    area.querySelectorAll('.opt').forEach((o) => o.classList.add('locked'));
+    $('n5-link-fb').innerHTML = loadingHTML('AI 部署导师正在点评…');
+    // 把学生选择作为 user turn 推回 AI
+    const followHistory = [
+      ...local.deploy.linkHistory,
+      { role: 'user', content: `我选了 ${id}：${label}。请给一句大白话点评（讲清 localhost / 局域网 / 公网区别），不要再抛新题。` },
+    ];
+    try {
+      const fb = await api.chat('deploy_link', followHistory);
+      local.deploy.linkAnswer = { id, label };
+      local.deploy.linkFeedback = fb.feedback || '';
+      // 把这次反馈也保存到 history（保留可追溯）
+      local.deploy.linkHistory.push({ role: 'user', content: `我选了 ${id}：${label}` });
+      local.deploy.linkHistory.push({ role: 'assistant', content: JSON.stringify(fb) });
+      logBehavior(`部署上线 · 第1步「链接能发吗」选了 ${id}：${label}`);
+      award(local.deploy.linkHistory[0] && JSON.parse(local.deploy.linkHistory[0].content || '{}').dims || { deliver: 6 }, '判断链接访问边界', false);
+      renderDeployLinkFeedback(n);
+    } catch (e) {
+      $('n5-link-fb').innerHTML = errHTML(e.message);
+      btn.disabled = false;
+      area.querySelectorAll('.opt').forEach((o) => o.classList.remove('locked'));
+    }
+  });
+}
+
+function renderDeployLinkFeedback(n) {
+  const fb = $('n5-link-fb');
+  fb.innerHTML = `
+    <div class="verdict">
+      <div class="v-label">AI 部署导师点评</div>
+      <div class="v-body">${escapeHtml(local.deploy.linkFeedback || '（无反馈）')}</div>
+      <div class="v-hint">小贴士：localhost（127.0.0.1）只代表本机；局域网 IP（192.168.x.x）只能在同一 Wi-Fi/网段访问；只有公网 IP 或域名才能让互联网上任何用户打开。</div>
+      <div class="decision-submit">
+        <button id="n5-link-next">进入第 2 步：上线缺什么 →</button>
+      </div>
+    </div>`;
+  $('n5-link-next').addEventListener('click', () => {
+    local.deploy.phase = 2;
+    renderNode5Phase(n);
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+// 阶段 2：上线缺什么（多选，AI 出题，学生全选后一次提交）
+// ─────────────────────────────────────────────────────────
+function renderNode5Check(n) {
+  const body = $('n5-body');
+  body.innerHTML = `
+    <div class="decision deploy-card">
+      <div class="label">第 2 步 · 上线缺什么？</div>
+      <p class="q">这份项目从「本机能跑」走向「别人能访问」，<b>上线前最需要检查的工程项</b>是哪些？<span class="deploy-tag">多选</span></p>
+      <p class="deploy-hint">AI 部署导师会按你的<b>项目类型（Node 后端 / 纯 HTML / 带数据库）</b>动态出关键项，并混入几个干扰项（按钮颜色、标题字大小、代码缩进…）。</p>
+      <div id="deploy-check-area">${loadingHTML('AI 部署导师正在按项目类型生成上线检查项…')}</div>
+    </div>`;
+  // 把阶段 1 的结果也带进上下文
+  const ctxHistory = [
+    { role: 'user', content: `【项目上下文】\n${deployContext()}\n\n【学生第 1 步选择】\n我选了 ${local.deploy.linkAnswer?.id}：${local.deploy.linkAnswer?.label}\n` },
+  ];
+  fetchDeployQuiz(n, 'deploy_check', ctxHistory).then((q) => {
+    local.deploy.checkQuestion = q.question;
+    local.deploy.checkOptions = q.options;
+    local.deploy.checkHistory.push({ role: 'assistant', content: JSON.stringify(q) });
+    renderDeployCheckQuiz(n, body);
+  }).catch((e) => { $('deploy-check-area').innerHTML = errHTML(e.message); });
+}
+
+function renderDeployCheckQuiz(n, body) {
+  const area = $('deploy-check-area');
+  const opts = local.deploy.checkOptions || [];
+  area.innerHTML = `
+    <div class="q">${escapeHtml(local.deploy.checkQuestion)}</div>
+    <div class="opt-list">
+      ${opts.map((o) => `
+        <div class="opt checkbox" data-id="${escapeHtml(o.id)}" tabindex="0" role="checkbox" aria-checked="false">
+          <span class="box"></span>
+          <div class="o-text"><div class="o-label">${escapeHtml(o.label)}</div></div>
+        </div>`).join('')}
+    </div>
+    <div class="decision-submit">
+      <button id="n5-check-submit" disabled>让 AI 部署导师评估我的取舍</button>
+    </div>
+    <div id="n5-check-fb"></div>`;
+  const btn = $('n5-check-submit');
+  area.querySelectorAll('.opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      opt.classList.toggle('sel');
+      opt.setAttribute('aria-checked', opt.classList.contains('sel') ? 'true' : 'false');
+      btn.disabled = area.querySelectorAll('.opt.sel').length === 0;
+    });
+  });
+  btn.addEventListener('click', async () => {
+    const sels = Array.from(area.querySelectorAll('.opt.sel'));
+    if (sels.length === 0) return;
+    const ids = sels.map((s) => s.dataset.id);
+    const labels = sels.map((s) => s.querySelector('.o-label').textContent.trim());
+    btn.disabled = true;
+    area.querySelectorAll('.opt').forEach((o) => o.classList.add('locked'));
+    $('n5-check-fb').innerHTML = loadingHTML('AI 部署导师正在评估…');
+    const followHistory = [
+      ...local.deploy.checkHistory,
+      { role: 'user', content: `我勾选了：${ids.join('、')} —— ${labels.join('；')}。请点评哪些是上线关键项、哪些只是界面/风格/无关项。` },
+    ];
+    try {
+      const fb = await api.chat('deploy_check', followHistory);
+      local.deploy.checkAnswers = ids;
+      local.deploy.checkFeedback = fb.feedback || '';
+      local.deploy.checkHistory.push({ role: 'user', content: `我勾选了：${ids.join('、')}` });
+      local.deploy.checkHistory.push({ role: 'assistant', content: JSON.stringify(fb) });
+      logBehavior(`部署上线 · 第2步「上线缺什么」勾了 ${ids.length} 项：${ids.join('、')}`);
+      award({ design: 4, qa: 4, deliver: 6 }, '上线检查项取舍', false);
+      renderDeployCheckFeedback(n);
+    } catch (e) {
+      $('n5-check-fb').innerHTML = errHTML(e.message);
+      btn.disabled = false;
+      area.querySelectorAll('.opt').forEach((o) => o.classList.remove('locked'));
+    }
+  });
+}
+
+function renderDeployCheckFeedback(n) {
+  const fb = $('n5-check-fb');
+  fb.innerHTML = `
+    <div class="verdict">
+      <div class="v-label">AI 部署导师评估</div>
+      <div class="v-body">${escapeHtml(local.deploy.checkFeedback || '（无反馈）')}</div>
+      <div class="v-hint">小贴士：上线检查属于工程交付能力 —— 按钮颜色、标题字大小、代码缩进都和"能不能上线"无关；启动命令、端口配置、环境变量、API 地址、数据持久化才是真关键。</div>
+      <div class="decision-submit">
+        <button id="n5-check-next">进入第 3 步：怎么交付 →</button>
+      </div>
+    </div>`;
+  $('n5-check-next').addEventListener('click', () => {
+    local.deploy.phase = 3;
+    renderNode5Phase(n);
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+// 阶段 3：怎么交付（单选 + 学生补充一句"我希望别人怎么访问"）
+// ─────────────────────────────────────────────────────────
+function renderNode5Path(n) {
+  const body = $('n5-body');
+  body.innerHTML = `
+    <div class="decision deploy-card">
+      <div class="label">第 3 步 · 怎么交付？</div>
+      <p class="q">根据这份项目现在的状态（已能本机运行，技术栈是 ${(local.codeTech && Object.keys(local.codeTech).length) ? Object.values(local.codeTech).filter(Boolean).join(' + ') : 'Node + 静态前端'}），<b>最合适的交付/部署方式</b>是什么？<span class="deploy-tag">单选 + 补充</span></p>
+      <p class="deploy-hint">学生选完选项后，请用一句话补充："我希望别人怎么访问这个项目？"</p>
+      <div id="deploy-path-area">${loadingHTML('AI 部署导师正在出 4 种交付方式…')}</div>
+    </div>`;
+  const ctxHistory = [
+    { role: 'user', content: `【项目上下文】\n${deployContext()}\n\n【学生第 1 步】选了 ${local.deploy.linkAnswer?.id}：${local.deploy.linkAnswer?.label}\n\n【学生第 2 步】上线检查项勾了：${(local.deploy.checkAnswers || []).join('、')}\n` },
+  ];
+  fetchDeployQuiz(n, 'deploy_path', ctxHistory).then((q) => {
+    local.deploy.pathQuestion = q.question;
+    local.deploy.pathOptions = q.options;
+    local.deploy.pathHistory.push({ role: 'assistant', content: JSON.stringify(q) });
+    renderDeployPathQuiz(n, body);
+  }).catch((e) => { $('deploy-path-area').innerHTML = errHTML(e.message); });
+}
+
+function renderDeployPathQuiz(n, body) {
+  const area = $('deploy-path-area');
+  const opts = local.deploy.pathOptions || [];
+  area.innerHTML = `
+    <div class="q">${escapeHtml(local.deploy.pathQuestion)}</div>
+    <div class="opt-list">
+      ${opts.map((o) => `
+        <div class="opt radio" data-id="${escapeHtml(o.id)}" tabindex="0" role="radio" aria-checked="false">
+          <span class="box"></span>
+          <div class="o-text"><div class="o-label">${escapeHtml(o.label)}</div></div>
+        </div>`).join('')}
+    </div>
+    <label class="deploy-note-label" style="display:block;margin-top:14px;font-weight:600">补充一句话（必填）：<b>我希望别人怎么访问这个项目？</b></label>
+    <textarea id="n5-path-note" rows="2" placeholder="例如：先把项目发到 Vercel，让同学能直接在浏览器打开；或者先在课堂上让大家本地跑一遍。" style="width:100%;box-sizing:border-box;border:1px solid var(--line-2);border-radius:6px;padding:10px;font-family:inherit"></textarea>
+    <div class="decision-submit">
+      <button id="n5-path-submit" disabled>让 AI 部署导师点评 + 生成报告</button>
+    </div>
+    <div id="n5-path-fb"></div>`;
+  const btn = $('n5-path-submit');
+  const noteEl = $('n5-path-note');
+  area.querySelectorAll('.opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      area.querySelectorAll('.opt').forEach((o) => { o.classList.remove('sel'); o.setAttribute('aria-checked', 'false'); });
+      opt.classList.add('sel');
+      opt.setAttribute('aria-checked', 'true');
+      btn.disabled = !noteEl.value.trim();
+    });
+  });
+  noteEl.addEventListener('input', () => {
+    const sel = area.querySelector('.opt.sel');
+    btn.disabled = !(sel && noteEl.value.trim());
+  });
+  btn.addEventListener('click', async () => {
+    const sel = area.querySelector('.opt.sel');
+    if (!sel) return;
+    const id = sel.dataset.id;
+    const label = sel.querySelector('.o-label').textContent.trim();
+    const note = noteEl.value.trim();
+    if (!note) return;
+    btn.disabled = true;
+    area.querySelectorAll('.opt').forEach((o) => o.classList.add('locked'));
+    $('n5-path-fb').innerHTML = loadingHTML('AI 部署导师正在点评 + 准备生成上线报告…');
+    const followHistory = [
+      ...local.deploy.pathHistory,
+      { role: 'user', content: `我选了 ${id}：${label}。补充说明："${note}"。请点评这种交付方式是否匹配当前项目状态、说明优缺点、指出如果要升级到公网还缺什么条件。` },
+    ];
+    try {
+      const fb = await api.chat('deploy_path', followHistory);
+      local.deploy.pathAnswer = { id, label };
+      local.deploy.pathNote = note;
+      local.deploy.pathFeedback = fb.feedback || '';
+      local.deploy.pathHistory.push({ role: 'user', content: `我选了 ${id}：${label}。补充："${note}"` });
+      local.deploy.pathHistory.push({ role: 'assistant', content: JSON.stringify(fb) });
+      logBehavior(`部署上线 · 第3步「怎么交付」选了 ${id}：${label}，补充：${note}`);
+      award({ deliver: 8, design: 4 }, '选择交付方式', false);
+      renderDeployPathFeedback(n);
+    } catch (e) {
+      $('n5-path-fb').innerHTML = errHTML(e.message);
+      btn.disabled = false;
+      area.querySelectorAll('.opt').forEach((o) => o.classList.remove('locked'));
+    }
+  });
+}
+
+function renderDeployPathFeedback(n) {
+  const fb = $('n5-path-fb');
+  fb.innerHTML = `
+    <div class="verdict">
+      <div class="v-label">AI 部署导师点评</div>
+      <div class="v-body">${escapeHtml(local.deploy.pathFeedback || '（无反馈）')}</div>
+      <div class="v-hint">小贴士：只发 localhost 链接、只发截图/录屏，都不算"真正交付"。课堂作业 → 压缩包 + README 够用；真实用户 → 必须公网部署。</div>
+      <div class="decision-submit">
+        <button id="n5-path-next">进入第 4 步：生成上线报告 →</button>
+      </div>
+    </div>`;
+  $('n5-path-next').addEventListener('click', () => {
+    local.deploy.phase = 4;
+    renderNode5Phase(n);
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+// 阶段 4：出上线报告（AI 整合前 3 步 + 项目上下文，生成 7 段交付报告）
+// ─────────────────────────────────────────────────────────
+function renderNode5Report(n) {
+  const body = $('n5-body');
+  const out = $('n5-out');
+  body.innerHTML = `
+    <div class="decision deploy-card">
+      <div class="label">第 4 步 · 出上线报告</div>
+      <p class="q">AI 部署导师会把你前 3 步的判断 + 整个项目上下文，整理成一份<b>7 段上线检查报告 / 交付说明</b>。</p>
+      <p class="deploy-hint">包含：当前项目状态、访问边界说明、上线前检查项、推荐交付方式、给老师/同学看的打开说明、目前限制、下一步上线建议。</p>
+      <div class="decision-submit">
+        <button id="n5-gen-report">让 AI 生成上线检查报告</button>
+      </div>
+    </div>`;
+  $('n5-gen-report').addEventListener('click', async () => {
+    const btn = $('n5-gen-report');
+    btn.disabled = true;
+    btn.textContent = 'AI 正在整合 3 步判断 + 项目上下文，生成报告…';
+    out.innerHTML = loadingHTML('AI 正在按 7 段结构生成上线检查报告…');
+    try {
+      const ctx = deployReportContext();
+      const data = await api.generate('deployReport', ctx);
+      local.deploy.report = data.artifact;
+      state.artifacts.deployReport = data.artifact;
+      logBehavior('部署上线 · 第4步 生成上线检查报告');
+      award({ deliver: 10, design: 4, qa: 4 }, '生成上线报告', false);
+      finishNode(n.id);
+      out.innerHTML = artifactHTML('上线检查报告', renderMarkdown(data.artifact));
+      await enhance(out);
+      showCompletion(n, out);
+    } catch (e) {
+      out.innerHTML = errHTML(e.message);
+      btn.disabled = false;
+      btn.textContent = '让 AI 生成上线检查报告';
+    }
+  });
+}
+
+// 整合前 3 步的问答 + 项目上下文，给 AI 出报告用
+function deployReportContext() {
+  const d = local.deploy;
+  return [
+    deployContext(),
+    '',
+    '【学生 3 步判断汇总】',
+    '',
+    '第 1 步 · 链接能发吗：',
+    `问题：${d.linkQuestion || ''}`,
+    `学生选择：${d.linkAnswer?.id || ''}：${d.linkAnswer?.label || ''}`,
+    `AI 点评：${d.linkFeedback || ''}`,
+    '',
+    '第 2 步 · 上线缺什么：',
+    `问题：${d.checkQuestion || ''}`,
+    `学生勾选的上线检查项：${(d.checkAnswers || []).join('、')}`,
+    `AI 评估：${d.checkFeedback || ''}`,
+    '',
+    '第 3 步 · 怎么交付：',
+    `问题：${d.pathQuestion || ''}`,
+    `学生选择的交付方式：${d.pathAnswer?.id || ''}：${d.pathAnswer?.label || ''}`,
+    `学生补充："${d.pathNote || ''}"`,
+    `AI 点评：${d.pathFeedback || ''}`,
+  ].join('\n');
+}
+
+// 取题/取反馈的通用包装：处理 mock 模式和真实 API 的统一入口
+async function fetchDeployQuiz(n, role, extraHistory) {
+  // mock 模式或非 mock 都走 api.chat；后端会自动 mock 演示数据
+  const history = [...extraHistory];
+  return await api.chat(role, history);
 }
 
 // ===========================================================================

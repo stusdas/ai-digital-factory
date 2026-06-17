@@ -72,6 +72,85 @@ export function mockChat(role, history) {
     return bank[asked % bank.length];
   }
 
+  // ─────────────────────────────────────────────────────────
+  // 节点 5 部署上线：3 段 quiz 演示数据
+  // 真实项目下，AI 会按上下文动态生成；这里是 mock 模式下的固定演示
+  // ─────────────────────────────────────────────────────────
+
+  // 阶段 1：链接能发吗（单选，4 选项）
+  if (role === 'deploy_link') {
+    const asked = history.filter((m) => m.role === 'assistant').length;
+    const bank = [
+      {
+        feedback: '',
+        question:
+          '你刚把这个项目跑起来了，地址是 http://localhost:3000。如果把这个链接直接发给张老师（他在自己办公室的电脑上），他能打开吗？',
+        options: [
+          { id: 'A', label: '能，他和我用一样浏览器就能打开' },
+          { id: 'B', label: '能，因为项目已经在运行' },
+          { id: 'C', label: '不能，localhost 只是你自己的电脑，换台电脑就找不到这个服务' },
+          { id: 'D', label: '我把压缩包发给他，他解压就能访问同样地址' },
+        ],
+        dims: { deliver: 8, design: 2 },
+      },
+      {
+        feedback: '对，localhost / 127.0.0.1 只代表本机，换台电脑就找不到这个服务。',
+        question: '那同办公室的同事想看你这个项目，有没有办法让他在自己的电脑上也打开？',
+        options: [
+          { id: 'A', label: '没救，只能在他电脑再装一遍' },
+          { id: 'B', label: '改成 0.0.0.0 监听，告诉他你电脑在局域网的 IP' },
+          { id: 'C', label: '直接把这个地址发给他就行' },
+          { id: 'D', label: '装个手机模拟器就能访问' },
+        ],
+        dims: { deliver: 6, design: 2 },
+      },
+    ];
+    return bank[asked % bank.length];
+  }
+
+  // 阶段 2：上线缺什么（多选，混核心项 + 干扰项）
+  if (role === 'deploy_check') {
+    const asked = history.filter((m) => m.role === 'assistant').length;
+    const bank = [
+      {
+        feedback: '没问题，访问边界这事说清楚了。',
+        question: '这份项目（Node + Express + 前端静态页）从本机能跑走向别人能访问，**上线前最需要检查的工程项**是哪些？',
+        options: [
+          { id: 'c1', label: '启动命令（npm start / node server/index.js）' },
+          { id: 'c2', label: '端口配置（默认 3000 是否被占用，是否改成 80）' },
+          { id: 'c3', label: '环境变量（数据库密码、密钥、API Key）是否抽离' },
+          { id: 'c4', label: '前端接口地址是否写死 localhost' },
+          { id: 'c5', label: '数据是否持久化（重启/换机器会不会丢）' },
+          { id: 'c6', label: 'README 写没写清楚怎么跑' },
+          { id: 'c7', label: '按钮颜色是不是好看' },
+          { id: 'c8', label: '标题字够不够大' },
+        ],
+        dims: { design: 4, qa: 4, deliver: 6 },
+      },
+    ];
+    return bank[asked % bank.length];
+  }
+
+  // 阶段 3：怎么交付（单选 + 4 个标准选项）
+  if (role === 'deploy_path') {
+    const asked = history.filter((m) => m.role === 'assistant').length;
+    const bank = [
+      {
+        feedback: '',
+        question:
+          '这份项目现在还只是本机能跑的状态，下周要交给张老师试用。他想在自己电脑上体验完整流程。**最合适的交付/部署方式**是什么？',
+        options: [
+          { id: 'A', label: '把 http://localhost:3000 这个链接直接发给他' },
+          { id: 'B', label: '发项目压缩包 + README，让他自己 npm install / npm start 跑起来' },
+          { id: 'C', label: '部署到公网（Vercel/服务器），发给他一个能直接打开的网址' },
+          { id: 'D', label: '发截图 + 录屏演示稿' },
+        ],
+        dims: { deliver: 8, design: 4 },
+      },
+    ];
+    return bank[asked % bank.length];
+  }
+
   if (role === 'client_acceptance') {
     return {
       reply: '整体我挺满意的！就一点——认领的时候能不能再确认一下身份，别让人随便冒领。你打算怎么改？',
@@ -197,6 +276,14 @@ export function mockGenerate(task) {
           { id: 'd5', label: '缺少日志', hint: '可以以后补' },
         ],
       },
+    },
+    // ─────────────────────────────────────────────────────────
+    // 节点 5 收尾：上线检查报告（演示数据）
+    // ─────────────────────────────────────────────────────────
+    deployReport: {
+      artifact:
+        '# 上线检查报告（演示数据）\n\n> 下面是按 7 段标准结构生成的"上线检查报告"。配置真实 API Key 后，AI 会根据你前 4 步的**真实项目、真实技术栈、真实回答**动态生成每一段。\n\n## 1. 当前项目状态\n- 项目已生成（演示数据：第 4 工位"出代码"产物）\n- 已能在本机运行，地址形如 `http://localhost:3000`\n- 当前访问地址属于 **本机（localhost）** 类型，只对你这台电脑有效\n\n## 2. 访问边界说明\n- **localhost / 127.0.0.1**：只对当前电脑有效，换台电脑就连不上。\n- **局域网访问**：需要 Node 服务监听 `0.0.0.0`，并确保防火墙放行端口；对方要在同一个 Wi-Fi/网段，用你电脑的局域网 IP 访问。\n- **公网访问**：需要部署到云服务器 / 平台（如 Vercel、Railway、阿里云、腾讯云），配域名 + HTTPS，或用内网穿透（如 ngrok、frp）。\n\n## 3. 上线前检查项（按 Node + 静态前端项目）\n- 启动命令 `npm install / npm start` 是否在干净环境跑得通\n- 端口是否写死 3000（生产环境通常要改成 80/443）\n- 环境变量 / 密钥 / 数据库密码是否抽离到 `.env` 而不写死在代码里\n- 前端 API 地址是否写死 `localhost`，要改成可配置或同源\n- 数据是否持久化（当前是 `server/data.js` 内存/文件，重启/换机器会丢）\n- README 写没写清楚：依赖、启动命令、目录结构、环境要求\n- 安全/隐私：是否还有明文联系方式 / 弱口令 / 跨域配置\n\n> 阶段 2 学生如果**没勾到上面某项关键检查项**，AI 会在真实报告里用 ⚠️ 标出"学生未勾到但建议补上"。\n\n## 4. 推荐交付方式\n根据学生在阶段 3 选择的交付方式，给出对应说明：\n- 选 A（只发 localhost）：**这不是交付**，仅适合本机演示，下一步必须升级。\n- 选 B（发压缩包 + README）：适合**课堂作业、学生作品、早期评审**。\n- 选 C（公网部署）：适合**真实用户使用**、要给老师/客户上手。\n- 选 D（截图/演示稿）：**不算交付**，是宣传材料。\n\n## 5. 给老师/同学/客户看的打开说明\n- **本机演示**：在本机 `npm install && npm start`，浏览器开 `http://localhost:3000`。\n- **源码交付**：把压缩包 + README 发给对方，让他执行 `npm install && npm start`，再访问 `http://localhost:3000`。\n- **公网访问**：需要先把项目部署到 Vercel / Railway / 阿里云 ECS 等平台，配好域名和 HTTPS，再把网址发过去。\n\n## 6. 目前限制\n- 没有 HTTPS（明文传输，敏感信息不安全）\n- 数据只在本地 JSON/内存文件里，重启或换机器会丢\n- 没有用户身份校验 / 权限分级（任何人都能调用所有接口）\n- 没有监控告警 / 错误日志收集（出问题不容易排查）\n- 没有自动化部署 / CI（每次上线都要手动操作）\n\n## 7. 下一步上线建议\n1. **今天就能做**：把所有 `localhost:3000` 改成环境变量 + 配置文件\n2. **今天就能做**：补一个 `README.md`，含"如何运行 + 如何部署到 Vercel"\n3. **这周就能做**：把 `server/data.js` 换成 SQLite，引入 `better-sqlite3`\n4. **这周就能做**：用 Vercel / Railway 一键部署前端 + Node 后端\n5. **下周就能做**：配一个免费域名 + Cloudflare HTTPS，去掉"明文传输"风险\n\n---\n\n**部署交付能力评分（演示数据）**：great — 学生对"本地能跑 ≠ 别人能访问"有清晰认知。',
+      decision: { hasDecision: false, prompt: '', multi: false, options: [] },
     },
   };
   return A[task] || A.requirements;

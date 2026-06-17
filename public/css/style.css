@@ -459,12 +459,24 @@ body{margin:0;background:var(--bg)}
 .run-result button{background:var(--brand);color:#fff;border:none;border-radius:5px;padding:8px 12px;font-weight:700;cursor:pointer}
 
 /* ---- AI 评估反馈 ---- */
-.verdict{margin-top:16px;padding:16px 18px;border-radius:6px;font-size:13.5px;line-height:1.75;animation:bIn .3s}
+.verdict{margin-top:16px;padding:16px 18px;border-radius:6px;font-size:13.5px;line-height:1.75;animation:bIn .3s;background:var(--ok-soft);border:1px solid var(--brand-edge);color:var(--ink)}
 .verdict.great{background:var(--ok-soft);border:1px solid var(--brand-edge);color:var(--ink)}
 .verdict.ok{background:var(--warn-soft);border:1px solid var(--ai-edge);color:var(--ink)}
 .verdict.off{background:var(--bad-soft);border:1px solid #e6b5ac;color:var(--ink)}
+.verdict .v-label{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.06em;display:block;margin-bottom:7px;color:var(--brand);text-transform:uppercase}
+.verdict .v-body{font-size:13.5px;color:var(--ink);line-height:1.75;margin-bottom:8px}
+.verdict .v-hint{font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.55);border-radius:5px;padding:8px 12px;margin:8px 0 0;line-height:1.7}
 .verdict .v-tag{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.06em;display:block;margin-bottom:7px}
 .verdict.great .v-tag{color:var(--ok)} .verdict.ok .v-tag{color:var(--warn)} .verdict.off .v-tag{color:var(--bad)}
+
+/* ---- 部署上线 5 工位专用样式 ---- */
+.deploy-card{border-color:var(--learn-edge);background:linear-gradient(180deg,var(--surface) 0%,var(--learn-soft) 100%)}
+.deploy-card .label{color:var(--learn)}
+.deploy-card .label::before{content:"▲";color:var(--learn);font-size:8px;vertical-align:middle;margin-right:6px}
+.deploy-hint{font-size:12.5px;color:var(--muted);line-height:1.7;background:rgba(255,255,255,.6);border-left:3px solid var(--learn);padding:8px 12px;border-radius:0 4px 4px 0;margin:8px 0 16px}
+.deploy-hint b{color:var(--ink);font-weight:600}
+.deploy-tag{display:inline-block;font-family:var(--mono);font-size:10.5px;background:var(--learn);color:#fff;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle;letter-spacing:.04em}
+.deploy-card code{font-family:var(--mono);background:var(--surface-2);padding:1px 6px;border-radius:3px;font-size:12.5px;color:var(--brand)}
 
 /* ---- 学习入口（知识=青）---- */
 .learn-zone{margin-bottom:22px}

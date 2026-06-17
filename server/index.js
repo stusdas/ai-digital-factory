@@ -79,8 +79,9 @@ app.post('/api/chat', wrap(async (req, res) => {
     role: m.role === 'assistant' ? 'assistant' : 'user',
     content: String(m.content || ''),
   }));
-  // 节点 1 的「无尽拷问」用专用的 quiz schema，避免和 client_requirements 串台
-  const schema = role === 'ai_mentor_quiz' ? QUIZ_SCHEMA : CHAT_SCHEMA;
+  // 节点 1「无尽拷问」/ 节点 5「部署上线三段 quiz」都用 QUIZ_SCHEMA，避免和普通对话串台
+  const QUIZ_ROLES = new Set(['ai_mentor_quiz', 'deploy_link', 'deploy_check', 'deploy_path']);
+  const schema = QUIZ_ROLES.has(role) ? QUIZ_SCHEMA : CHAT_SCHEMA;
   const data = await generateJSON(CHAT_SYSTEM[role], messages, schema, 2048);
 
   // 节点 1：把 AI 没认出来的关键点用关键词兜底补回，保证前端能正确打勾
