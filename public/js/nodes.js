@@ -1926,7 +1926,9 @@ function renderNode5Link(n) {
       <p class="deploy-hint">AI 部署导师会按你前面 1-4 步的<b>真实项目、目标用户、技术栈</b>出题。不是写死的失物招领题目。</p>
       <div id="deploy-link-area">${loadingHTML('AI 部署导师正在按你前面的项目出题…')}</div>
     </div>`;
-  fetchDeployQuiz(n, 'deploy_link', []).then((q) => {
+  fetchDeployQuiz(n, 'deploy_link', [
+    { role: 'user', content: `【项目上下文】\n${deployContext()}\n\n请基于这个项目出一道「链接能不能发给别人」的单选题。` },
+  ]).then((q) => {
     local.deploy.linkQuestion = q.question;
     local.deploy.linkOptions = q.options;
     local.deploy.linkHistory.push({ role: 'assistant', content: JSON.stringify(q) });
