@@ -14,6 +14,64 @@ export function mockChat(role, history) {
   const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content || '';
   const text = String(lastUser);
 
+  // 节点 1【无尽拷问】演示模式：固定一组防坑细节问题，按已问次数循环
+  if (role === 'ai_mentor_quiz') {
+    const asked = history.filter((m) => m.role === 'assistant').length;
+    const bank = [
+      {
+        feedback: '不错，认领流程有审核就稳了。',
+        question: '【历史归档】一条失物信息发布 30 天后还是没人认领，系统应该怎么处理？',
+        options: [
+          { id: 'A', label: '一直放在首页，占位置' },
+          { id: 'B', label: '超过 30 天自动归档，仍可在历史中检索' },
+          { id: 'C', label: '直接物理删除，节省空间' },
+        ],
+        dims: { req: 2, design: 3, ai: 0, qa: 0, deliver: 0 },
+      },
+      {
+        feedback: '归档而不是删除是对的，保留了追溯。',
+        question: '【异常发布】如果有人一天发几十条无关信息刷屏，系统应该怎么办？',
+        options: [
+          { id: 'A', label: '不限制，方便大家' },
+          { id: 'B', label: '限制每天发布数量 + 举报 + 管理员处理' },
+          { id: 'C', label: '所有用户都不能发，只能管理员发' },
+        ],
+        dims: { req: 0, design: 2, ai: 0, qa: 3, deliver: 0 },
+      },
+      {
+        feedback: '防刷+举报+人工，这是平台治理的标准组合。',
+        question: '【消息触达】认领审核通过后，怎么让失主和认领人顺利联系上？',
+        options: [
+          { id: 'A', label: '在平台内做站内信，所有沟通都在小程序里走' },
+          { id: 'B', label: '直接展示双方手机号，方便打电话' },
+          { id: 'C', label: '什么都不通知，让用户自己回来刷新看' },
+        ],
+        dims: { req: 0, design: 3, ai: 0, qa: 0, deliver: 2 },
+      },
+      {
+        feedback: '站内信是相对平衡的方案。',
+        question: '【数据备份】后台数据库如果挂了，学生处想找回一周内的失物信息，应该？',
+        options: [
+          { id: 'A', label: '靠运气，没做备份' },
+          { id: 'B', label: '每天自动备份，保留近 30 天' },
+          { id: 'C', label: '只备份到本地 U 盘' },
+        ],
+        dims: { req: 0, design: 4, ai: 0, qa: 0, deliver: 0 },
+      },
+      {
+        feedback: '云端自动备份是最稳的。',
+        question: '【图片存储】用户上传的失物照片越来越多，存储成本压力大，怎么办？',
+        options: [
+          { id: 'A', label: '压缩后存对象存储，加 CDN 加速' },
+          { id: 'B', label: '全部存到数据库 BLOB 字段里' },
+          { id: 'C', label: '限制只能传 1 张图，且小于 100KB' },
+        ],
+        dims: { req: 0, design: 3, ai: 0, qa: 0, deliver: 0 },
+      },
+    ];
+    return bank[asked % bank.length];
+  }
+
   if (role === 'client_acceptance') {
     return {
       reply: '整体我挺满意的！就一点——认领的时候能不能再确认一下身份，别让人随便冒领。你打算怎么改？',
@@ -87,34 +145,40 @@ export function mockGenerate(task) {
         '# 校园失物招领小程序 · 第一版 MVP 任务书（演示数据）\n\n## 1. 业务主线\n发布失物/寻物 -> 浏览搜索 -> 认领申请 -> 管理员审核 -> 联系归还\n\n## 2. 第一版功能范围\n1. 发布失物/寻物信息：没有发布，系统没有内容。\n2. 失物列表与搜索：用户要能找到信息。\n3. 认领申请：找到了以后要能发起认领。\n4. 管理员审核：防止冒领和垃圾信息。\n5. 联系方式保护：能完成联系，但不直接公开隐私。\n\n## 3. 暂缓功能\n1. 积分排行榜：增强体验，但不影响主流程。\n2. AI 自动识别物品：技术成本高，第一版先不做。\n3. 失物评论区：容易增加管理成本。\n4. 校园热榜：展示型功能，不是核心业务。\n\n## 4. 开发任务清单\n| 编号 | 任务 | 说明 | 验收标准 |\n|---|---|---|---|\n| T1 | 发布失物/寻物信息 | 用户填写物品名称、地点、时间、描述、联系方式 | 提交后能在列表中看到 |\n| T2 | 失物列表与搜索 | 用户查看全部信息，并按关键词搜索 | 输入关键词能筛选结果 |\n| T3 | 认领申请 | 用户对某条信息发起认领并填写说明 | 系统记录认领人和说明 |\n| T4 | 管理员审核 | 管理员通过或驳回认领申请 | 审核后状态发生变化 |\n| T5 | 联系方式保护 | 普通浏览时隐藏完整联系方式 | 只有必要环节才显示联系方式 |\n\n## 5. 下一步交给“方案生成”工位\n下一工位需要根据这份任务书，生成第一版可运行的软件方案。',
       decision: { hasDecision: false, prompt: '', multi: false, options: [] },
     },
+    htmlDemo: {
+      artifact:
+        '# 可视化 HTML 演示稿（演示数据）\n\n这版演示稿覆盖了发布、搜索、认领申请、管理员审核和联系方式保护。\n\n```html\n<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />\n  <title>校园失物招领演示稿</title>\n  <style>\n    body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#f3eddf;color:#243229}\n    header{background:#2f5d4d;color:white;padding:28px 36px} header h1{margin:0 0 8px;font-size:30px}.wrap{padding:24px 36px;display:grid;grid-template-columns:320px 1fr;gap:20px}.panel{background:#fffdf8;border:1px solid #d9c9aa;border-radius:10px;padding:18px;box-shadow:0 8px 20px rgba(51,42,25,.08)}label{display:block;margin:10px 0 6px;font-weight:700}input,textarea,select{width:100%;box-sizing:border-box;border:1px solid #cdbd9d;border-radius:7px;padding:10px;background:white}button{border:0;border-radius:7px;background:#2f5d4d;color:white;font-weight:700;padding:10px 14px;cursor:pointer}.toolbar{display:flex;gap:10px;margin-bottom:14px}.cards{display:grid;gap:12px}.item{border:1px solid #d9c9aa;border-radius:9px;padding:14px;background:#fff}.status{display:inline-block;padding:3px 8px;border-radius:99px;background:#eaf1ed;color:#2f5d4d;font-size:12px}.muted{color:#776f60}.audit{margin-top:20px}.claim{background:#f8efe8;border-color:#e4b99a}.danger{background:#ad5430}.ghost{background:#eee4d2;color:#493f31}\n  </style>\n</head>\n<body>\n  <header><h1>校园失物招领</h1><p>第一版先跑通：发布信息 -> 搜索查看 -> 发起认领 -> 管理员审核 -> 保护联系方式。</p></header>\n  <main class=\"wrap\">\n    <section class=\"panel\">\n      <h2>发布失物/招领信息</h2>\n      <label>类型</label><select id=\"type\"><option>失物</option><option>招领</option></select>\n      <label>物品名称</label><input id=\"name\" value=\"蓝色水杯\" />\n      <label>地点</label><input id=\"place\" value=\"图书馆二楼\" />\n      <label>补充描述</label><textarea id=\"desc\">杯身有贴纸，下午三点左右丢失。</textarea>\n      <label>联系方式（列表中会隐藏）</label><input id=\"contact\" value=\"微信：zhang123\" />\n      <p class=\"muted\">隐私规则：普通浏览只显示“已留联系方式”，审核通过后才给双方看完整联系方式。</p>\n      <button onclick=\"publish()\">发布到列表</button>\n    </section>\n    <section class=\"panel\">\n      <div class=\"toolbar\"><input id=\"kw\" placeholder=\"搜索物品或地点\" oninput=\"render()\" /><button class=\"ghost\" onclick=\"kw.value=\'\';render()\">清空</button></div>\n      <div class=\"cards\" id=\"list\"></div>\n      <section class=\"audit\"><h2>管理员审核台</h2><div id=\"claims\" class=\"cards\"></div></section>\n    </section>\n  </main>\n  <script>\n    const items=[{id:1,type:\"失物\",name:\"蓝色水杯\",place:\"图书馆二楼\",desc:\"杯身有贴纸\",contact:\"微信：zhang123\",status:\"待认领\"}];\n    const claims=[];\n    function publish(){items.unshift({id:Date.now(),type:type.value,name:name.value,place:place.value,desc:desc.value,contact:contact.value,status:\"待认领\"});render();}\n    function applyClaim(id){const item=items.find(x=>x.id===id);claims.push({id:Date.now(),itemId:id,item:item.name,reason:\"我能说出物品细节\",status:\"待审核\"});item.status=\"认领审核中\";render();}\n    function review(id,pass){const c=claims.find(x=>x.id===id);c.status=pass?\"已通过，显示联系方式\":\"已驳回，继续等待认领\";render();}\n    function render(){const q=kw.value.trim();list.innerHTML=items.filter(x=>!q||x.name.includes(q)||x.place.includes(q)).map(x=>`<article class=\"item\"><span class=\"status\">${x.type} · ${x.status}</span><h3>${x.name}</h3><p>${x.place}</p><p>${x.desc}</p><p class=\"muted\">联系方式：已保护</p><button onclick=\"applyClaim(${x.id})\">我要认领</button></article>`).join(\"\");claims.innerHTML=claims.length?claims.map(c=>`<article class=\"item claim\"><b>${c.item}</b><p>申请理由：${c.reason}</p><p>状态：${c.status}</p><button onclick=\"review(${c.id},true)\">通过</button> <button class=\"danger\" onclick=\"review(${c.id},false)\">驳回</button></article>`).join(\"\"):\"<p class=muted>还没有认领申请。</p>\";}\n    render();\n  </script>\n</body>\n</html>\n```',
+      decision: { hasDecision: false, prompt: '', multi: false, options: [] },
+    },
     erDiagram: {
       artifact:
-        '# 数据结构设计（演示数据）\n\n**"ER 图"是啥**：把要存的数据画成几张表、理清关系，免得写代码反复返工。\n\n```mermaid\nerDiagram\n    USER ||--o{ ITEM : posts\n    ITEM ||--o{ CLAIM : has\n    USER ||--o{ CLAIM : submits\n    USER {\n      int id\n      string name\n      string role\n    }\n    ITEM {\n      int id\n      string title\n      string location\n      datetime found_at\n      string photo\n    }\n    CLAIM {\n      int id\n      int item_id\n      string proof\n    }\n```\n\n## 接口设计\n\n| 方法 | 路径 | 说明 |\n|---|---|---|\n| POST | /items | 发布失物 |\n| GET | /items | 失物列表 |\n| POST | /claims | 提交认领 |\n| POST | /claims/:id/review | 审核认领 |',
+        '# 失物招领系统 · ER 结构设计（演示数据）\n\n## 1. 大白话：ER 图是干嘛的\n\nER 图不是代码，它是在写代码前先想清楚：这个系统里有哪些东西要长期保存？它们之间谁和谁有关？比如用户、失物/招领信息、认领申请这些，如果关系没画清楚，后面写列表、认领、审核时就会乱。\n\n## 2. 从需求里圈出的业务对象\n\n| 业务对象 | 为什么要存它 |\n|---|---|\n| 用户 | 记录谁发布了信息、谁提交了认领、谁是管理员。 |\n| 失物/招领信息 | 这是系统的核心内容，别人要靠它浏览和搜索。 |\n| 认领申请 | 记录谁想认领哪条信息，以及他说了什么证明。 |\n| 审核记录/审核状态 | 管理员要判断认领是否通过，流程必须有状态。 |\n| 联系方式 | 能帮助双方联系，但不能在列表里直接公开完整隐私。 |\n\n## 3. 关系说明\n\n- 用户 1 —— 多 失物/招领信息（一对多：一个用户可以发布多条信息）\n- 失物/招领信息 1 —— 多 认领申请（一对多：一条信息可能收到多个认领申请）\n- 用户 1 —— 多 认领申请（一对多：一个用户可能提交多次认领）\n- 管理员 1 —— 多 审核记录（一对多：一个管理员可以审核多条申请）\n\n## 4. 字段表\n\n### 用户 User\n\n| 字段 | 用途 |\n|---|---|\n| 用户ID userId | 区分不同用户。 |\n| 昵称 nickname | 页面显示谁发布/认领。 |\n| 角色 role | 区分普通用户和管理员。 |\n| 联系方式 contact | 可存，但展示时要保护隐私。 |\n\n### 失物/招领信息 Post\n\n| 字段 | 用途 |\n|---|---|\n| 信息ID postId | 区分每条信息。 |\n| 发布人ID publisherId | 知道这条信息是谁发布的。 |\n| 类型 type | 失物 / 招领。 |\n| 物品名称 itemName | 用于展示和搜索。 |\n| 地点 location | 帮用户判断是否相关。 |\n| 描述 description | 补充细节。 |\n| 状态 status | 待认领 / 认领中 / 已完成。 |\n| 发布时间 createdAt | 用于排序，也能支持每天限发。 |\n\n### 认领申请 Claim\n\n| 字段 | 用途 |\n|---|---|\n| 申请ID claimId | 区分每次认领申请。 |\n| 对应信息ID postId | 说明这次认领是冲哪条失物/招领信息来的。 |\n| 申请人ID claimantId | 记录谁来认领。 |\n| 认领说明 proof | 让管理员判断是否靠谱。 |\n| 审核状态 status | 待审核 / 通过 / 驳回。 |\n| 审核人ID reviewerId | 记录哪个管理员处理。 |\n| 申请时间 createdAt | 方便追踪流程。 |\n\n## 5. 接口草图\n\n| 动作 | 接口 | 用到的结构 |\n|---|---|---|\n| 发布信息 | POST /api/posts | 写入失物/招领信息。 |\n| 搜索列表 | GET /api/posts | 读取失物/招领信息。 |\n| 提交认领 | POST /api/claims | 写入认领申请，并关联具体信息。 |\n| 审核认领 | POST /api/claims/:id/review | 修改认领申请的审核状态。 |\n\n## 6. 技术附录：Mermaid 源码\n\n下面这段是给工程师或 AI 复制用的，不是学生首先要读的内容。\n\n```mermaid\nerDiagram\n    USER ||--o{ POST : publishes\n    POST ||--o{ CLAIM : receives\n    USER ||--o{ CLAIM : submits\n    USER ||--o{ REVIEW : reviews\n    CLAIM ||--o{ REVIEW : has\n    USER {\n      string userId\n      string nickname\n      string role\n      string contact\n    }\n    POST {\n      string postId\n      string publisherId\n      string type\n      string itemName\n      string location\n      string description\n      string status\n      datetime createdAt\n    }\n    CLAIM {\n      string claimId\n      string postId\n      string claimantId\n      string proof\n      string status\n      string reviewerId\n      datetime createdAt\n    }\n    REVIEW {\n      string reviewId\n      string claimId\n      string reviewerId\n      string result\n      string note\n      datetime reviewedAt\n    }\n```',
       decision: {
         hasDecision: true,
-        prompt: '下面这些说法里，哪些是这版设计**真正存在的问题**？',
+        prompt: '如果把这份结构设计直接交给程序员，下面哪些是**真正会影响业务跑通的结构漏洞**？',
         multi: true,
         options: [
-          { id: 'p1', label: 'ITEM 表没有存联系方式字段', hint: '需求里要留联系方式' },
-          { id: 'p2', label: 'CLAIM 表没有"状态"字段', hint: '审核中/通过/拒绝无法记录' },
-          { id: 'p3', label: '缺少发布时间，无法做每天限发 3 条', hint: '防刷规则要用到' },
-          { id: 'p4', label: '应该把所有表合成一张大表', hint: '（干扰项）' },
-          { id: 'p5', label: '字段名用了英文', hint: '（干扰项）' },
+          { id: 'p1', label: '认领申请如果没有状态字段，就分不清“待审核 / 已通过 / 已驳回”', hint: '这是流程状态，少了会直接影响审核闭环。' },
+          { id: 'p2', label: '失物/招领信息如果没有发布时间，就不好排序，也很难做每天限发', hint: '时间字段既影响列表，也影响防刷规则。' },
+          { id: 'p3', label: '认领申请如果没有关联到具体失物/招领信息，就不知道它是认领哪一条', hint: '这是关系断开，属于典型 ER 漏洞。' },
+          { id: 'p4', label: '字段名用了英文，所以 ER 图一定是错的', hint: '字段名中英文不是核心，关系和字段含义才关键。' },
+          { id: 'p5', label: '应该把用户、信息、认领申请全部合成一张大表', hint: '这会让数据重复和混乱，不是好设计。' },
+          { id: 'p6', label: '按钮颜色没有设计，所以 ER 图不能用', hint: '按钮颜色是界面问题，不是数据结构问题。' },
         ],
       },
     },
     code: {
       artifact:
-        '# 发布失物的后端接口（演示数据）\n\n这段代码实现"发布失物"：接收前端提交的数据，做基本校验，存进数据库。\n\n```javascript\n// POST /items —— 发布一条失物信息\napp.post(\'/items\', async (req, res) => {\n  const { title, location, foundAt, photo, contact } = req.body;\n  // 基本校验：标题和地点必填\n  if (!title || !location) {\n    return res.status(400).json({ error: \'标题和地点不能为空\' });\n  }\n  // 写入数据库\n  const item = await db.items.create({\n    title, location, foundAt, photo, contact,\n    createdAt: new Date(),\n  });\n  res.json({ ok: true, id: item.id });\n});\n```\n\n**这段代码在干啥**：先从请求里取出字段，标题/地点为空就报错，否则存库并返回新 id。',
+        '# 第一版可运行项目代码（演示数据）\n\n这不是某一个接口片段，而是一套能本地跑起来的“校园失物招领”第一版项目骨架。它先覆盖发布、列表、认领申请、管理员审核这条主线。\n\n## 1. 项目结构\n\n```text\nlost-found-mvp/\n  package.json\n  README.md\n  public/\n    index.html\n    style.css\n    app.js\n  server/\n    index.js\n    data.js\n```\n\n## 2. package.json\n\n```json\n{\n  \"scripts\": { \"start\": \"node server/index.js\" },\n  \"dependencies\": { \"express\": \"^4.18.2\" }\n}\n```\n\n## 3. server/data.js\n\n```javascript\nexport const db = {\n  items: [\n    { id: 1, title: \"蓝色水杯\", location: \"图书馆二楼\", status: \"open\", contact: \"张同学\" }\n  ],\n  claims: []\n};\n\nexport function nextId(list) {\n  return list.length ? Math.max(...list.map((x) => x.id)) + 1 : 1;\n}\n```\n\n## 4. server/index.js\n\n```javascript\nimport express from \"express\";\nimport { db, nextId } from \"./data.js\";\n\nconst app = express();\napp.use(express.json());\napp.use(express.static(\"public\"));\n\napp.get(\"/api/items\", (req, res) => {\n  res.json(db.items);\n});\n\napp.post(\"/api/items\", (req, res) => {\n  const { title, location, contact } = req.body;\n  if (!title || !location) return res.status(400).json({ error: \"物品名称和地点必填\" });\n\n  const item = { id: nextId(db.items), title, location, contact, status: \"open\" };\n  db.items.push(item);\n  res.status(201).json(item);\n});\n\napp.post(\"/api/items/:id/claims\", (req, res) => {\n  const item = db.items.find((x) => x.id === Number(req.params.id));\n  if (!item) return res.status(404).json({ error: \"找不到这条信息\" });\n\n  const claim = { id: nextId(db.claims), itemId: item.id, reason: req.body.reason || \"\", status: \"pending\" };\n  db.claims.push(claim);\n  res.status(201).json(claim);\n});\n\napp.post(\"/api/claims/:id/review\", (req, res) => {\n  const claim = db.claims.find((x) => x.id === Number(req.params.id));\n  if (!claim) return res.status(404).json({ error: \"找不到认领申请\" });\n  claim.status = req.body.pass ? \"approved\" : \"rejected\";\n  res.json(claim);\n});\n\napp.listen(3000, () => console.log(\"http://localhost:3000\"));\n```\n\n## 5. public/app.js\n\n```javascript\nasync function loadItems() {\n  const res = await fetch(\"/api/items\");\n  const items = await res.json();\n  document.querySelector(\"#list\").innerHTML = items.map((item) => `\n    <article class=\"card\">\n      <b>${item.title}</b>\n      <p>${item.location} · ${item.status}</p>\n      <button onclick=\"claimItem(${item.id})\">我要认领</button>\n    </article>\n  `).join(\"\");\n}\n\nasync function publishItem() {\n  await fetch(\"/api/items\", {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({\n      title: document.querySelector(\"#title\").value,\n      location: document.querySelector(\"#location\").value,\n      contact: document.querySelector(\"#contact\").value\n    })\n  });\n  loadItems();\n}\n\nasync function claimItem(id) {\n  await fetch(`/api/items/${id}/claims`, {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({ reason: \"我能描述这个物品的细节\" })\n  });\n  alert(\"认领申请已提交，等待审核\");\n}\n\nloadItems();\n```\n\n## 6. 怎么运行\n\n```bash\nnpm install\nnpm start\n```\n\n打开 `http://localhost:3000`，先确认发布、查看、认领、审核这条主线能跑通。\n\n## 大白话讲解\n\n前端负责让人看见页面、点按钮、填表单；后端负责接收请求、判断能不能做、保存数据；`data.js` 先临时代替数据库。第一版先别追求“大而全”，先让主流程真的能走完。',
       decision: {
         hasDecision: true,
-        prompt: '要加"同一人每天最多发 3 条"，这条限制应该加在哪一步？',
+        prompt: '现在产品要加一条规则：同一个人每天最多发 3 条。看懂这个项目结构后，你觉得应该主要改哪里？',
         multi: false,
         options: [
-          { id: 'c1', label: '写入数据库之前，先查该用户今天已发布条数', hint: '在校验通过后、create 之前' },
-          { id: 'c2', label: '在前端页面把发布按钮藏起来', hint: '前端控制' },
-          { id: 'c3', label: '在返回结果之后再判断', hint: '已经存完了' },
-          { id: 'c4', label: '不用加，数据库会自己拦', hint: '靠数据库默认行为' },
+          { id: 'c1', label: '后端发布接口：写入数据前先统计当天发布数', hint: '真正的业务限制要后端兜底，前端提示可以有，但不能只靠前端' },
+          { id: 'c2', label: '只改 public/index.html，把发布按钮藏起来', hint: '用户可能绕过页面直接请求接口，所以挡不住' },
+          { id: 'c3', label: '写入成功后，如果超过 3 条再删除', hint: '已经产生脏操作，体验和数据都容易乱' },
+          { id: 'c4', label: '不用写逻辑，数据库会自动知道每天 3 条', hint: '数据库不会凭空理解业务规则，规则需要你明确写出来' },
         ],
       },
     },

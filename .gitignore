@@ -3,3 +3,5 @@ node_modules/
 *.log
 *.pid
 .DS_Store
+.generated/
+test_project.zip

@@ -272,6 +272,11 @@ function clearFloatingUI() {
   if (ui) ui.innerHTML = '';
 }
 
+function scrollIntoWork(el) {
+  if (!el) return;
+  setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+}
+
 // ===========================================================================
 //  节点 1：客户需求（对话挖需求 → 生成需求文档）
 // ===========================================================================
@@ -374,6 +379,7 @@ function pathAsk() {
   // 让 AI 客户先开场（kickoff 不计分）
   kickoffChat('client_requirements',
     '（我是来帮你做软件的工程师，先跟你了解需求。请你作为张老师，用比较模糊、口语的话开个场，说说你想做啥，先别一次说太细。）');
+  scrollIntoWork($('path'));
 }
 
 function addMsg(side, who, text) {
@@ -474,6 +480,10 @@ function typeWriter(element, text, speed = 30) {
   });
 }
 
+// 节点 1 阶段 2：用户提交完多选防坑设计后，会进入【无尽拷问】模式；
+// 一直提问，直到用户主动点"结束需求分析"才把累计问答喂给 AI 产出文档。
+let quizHistory = [];
+
 async function genRequirementsDoc() {
   if (!local.phase2Done) {
     const btn = $('gen-doc');
@@ -483,7 +493,7 @@ async function genRequirementsDoc() {
 
     target.innerHTML = `
       <div class="decision phase2-card" style="margin-top:20px; border-color:var(--ai-edge); background:var(--ai-soft);">
-        <div class="label" style="color:var(--ai);">AI 架构导师 · 灵魂拷问</div>
+        <div class="label" style="color:var(--ai);">用 AI 细化需求 · 多选防坑</div>
         <div class="q" id="p2-q-text" style="min-height: 50px;"></div>
         <div class="opt-list" style="display:none;" id="p2-opts">
           <div class="opt checkbox" data-id="claim_auth" tabindex="0" role="button"><span class="box"></span><div class="o-text"><div class="o-label">【防冒领】认领物品时的身份核实流程设计</div><div class="o-hint">防止贵重物品被假冒失主领走</div></div></div>
@@ -514,12 +524,104 @@ async function genRequirementsDoc() {
       });
     });
 
-    // 旧版：多选完后会再问「继续拷问 / 直接出文档」。这里直接进入生成文档，去掉中转。
+    // 提交多选后，进入【无尽拷问】模式，不再直接生成文档。
     $('btn-p2-submit').addEventListener('click', () => {
+      const labels = Array.from(target.querySelectorAll('.opt.checkbox.sel'))
+        .map((o) => o.querySelector('.o-label').textContent.trim());
+      quizHistory = [{
+        role: 'user',
+        content: '（学生刚结束节点 1 的客户对话，先做了一轮多选防坑设计。请把这一轮结果当成开场，' +
+                 '用一句话简单回应后，立刻抛出下一个完全不同的具体技术防坑问题，不要给反馈。' +
+                 '本轮学生勾选的设计：' + labels.join('；') + '）',
+      }];
       local.phase2Done = true;
-      doGenReqDoc();
+      startPhase3EndlessQuiz();
     });
     return;
+  }
+}
+
+async function startPhase3EndlessQuiz() {
+  const target = $('n1-doc');
+  target.innerHTML = `
+    <div class="decision phase3-card" style="margin-top:20px; border-color:var(--ai-edge); background:var(--ai-soft);">
+      <div class="label" style="color:var(--ai);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span>用 AI 细化需求 · 无尽拷问</span>
+        <button id="btn-p3-end" style="background:var(--brand);color:#fff;border:none;padding:6px 14px;font-size:13px;border-radius:4px;cursor:pointer;font-weight:600;">结束需求分析，生成文档</button>
+      </div>
+      <div class="q-hint" style="font-size:12.5px;color:var(--muted);margin:6px 0 12px;">AI 架构导师会一直抛出新的防坑问题，直到你主动结束。已答 <b id="p3-count">0</b> 题。</div>
+      <div id="p3-content"></div>
+    </div>
+  `;
+  $('btn-p3-end').addEventListener('click', () => {
+    $('btn-p3-end').disabled = true;
+    $('btn-p3-end').textContent = '正在生成文档…';
+    doGenReqDoc();
+  });
+  await fetchNextQuiz();
+}
+
+async function fetchNextQuiz() {
+  const container = $('p3-content');
+  if (!container) return;
+  container.innerHTML = loadingHTML('导师正在思考下一个致命问题…');
+  try {
+    const data = await api.chat('ai_mentor_quiz', quizHistory);
+    quizHistory.push({ role: 'assistant', content: JSON.stringify(data) });
+
+    const fbHTML = data.feedback
+      ? `<div style="margin-bottom:14px;color:var(--brand);font-weight:bold;font-size:13.5px;background:var(--surface);padding:10px 12px;border-radius:6px;border-left:4px solid var(--brand);line-height:1.6;">${escapeHtml(data.feedback)}</div>`
+      : '';
+    const optsHTML = (data.options || []).map((o) => `
+      <div class="opt radio" data-id="${escapeHtml(o.id)}" tabindex="0" role="button">
+        <span class="box"></span>
+        <div class="o-text"><div class="o-label">${escapeHtml(o.label)}</div></div>
+      </div>
+    `).join('');
+
+    container.innerHTML = `
+      ${fbHTML}
+      <div class="q" id="p3-q-text"></div>
+      <div class="opt-list" id="p3-opts" style="margin-bottom:12px;display:none;">${optsHTML}</div>
+      <div id="p3-supply-wrap" style="margin-bottom:14px;display:none;">
+        <input type="text" id="p3-supply" placeholder="（可选）补充说明你的想法…" style="width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);font-family:inherit;font-size:13.5px;box-sizing:border-box;">
+      </div>
+      <div class="d-foot" id="p3-foot" style="display:none;"><button id="btn-p3-submit" disabled>提交，继续下一题</button></div>
+    `;
+
+    await typeWriter($('p3-q-text'), data.question, 22);
+    $('p3-opts').style.display = 'flex';
+    $('p3-supply-wrap').style.display = 'block';
+    $('p3-foot').style.display = 'flex';
+
+    const opts = container.querySelectorAll('.opt.radio');
+    opts.forEach((opt) => {
+      opt.addEventListener('click', () => {
+        opts.forEach((o) => o.classList.remove('sel'));
+        opt.classList.add('sel');
+        $('btn-p3-submit').disabled = false;
+      });
+      opt.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opt.click(); }
+      });
+    });
+
+    $('btn-p3-submit').addEventListener('click', () => {
+      const selected = container.querySelector('.opt.radio.sel');
+      const text = selected.querySelector('.o-label').textContent.trim();
+      const supply = $('p3-supply').value.trim();
+      const answer = supply ? '我选：' + text + '。补充说明：' + supply : '我选：' + text;
+      quizHistory.push({ role: 'user', content: answer });
+      if (data.dims) award(data.dims, '完成了一道防坑细节拷问', false);
+      const counter = $('p3-count');
+      if (counter) counter.textContent = String(quizHistory.filter((m) => m.role === 'user' && !m.content.startsWith('（')).length);
+      fetchNextQuiz();
+    });
+  } catch (err) {
+    container.innerHTML = errHTML(err.message) +
+      '<div style="margin-top:12px;"><button id="btn-p3-retry" class="btn">重试</button></div>';
+    const r = $('btn-p3-retry');
+    if (r) r.addEventListener('click', fetchNextQuiz);
   }
 }
 
@@ -529,18 +631,24 @@ async function doGenReqDoc() {
   const target = $('n1-doc');
   updateNode1Stepper(3);
 
+  // 把多选 + 拷问的全部"非开场白"回答整理成"细节补充"段落
+  const detailLines = quizHistory
+    .filter((m) => m.role === 'user' && !m.content.startsWith('（'))
+    .map((m) => '架构细节补充：' + m.content);
+  const detailBlock = detailLines.length ? '\n\n--- 细节补充 ---\n' + detailLines.join('\n') : '';
+
   const transcript = local.history
     .filter((m) => !m.content.startsWith('（'))
     .map((m) => (m.role === 'assistant' ? '客户' : '我') + '：' + m.content)
-    .join('\n');
+    .join('\n') + detailBlock;
 
-  target.innerHTML = loadingHTML('AI 正在把你的沟通整理成最终需求文档…');
+  target.innerHTML = loadingHTML('AI 正在把你的沟通和细节补充整理成最终需求文档…');
   try {
     const data = await api.generate('requirements', transcript || '（学生未充分沟通，请基于案例背景生成）');
     state.artifacts.requirements = data.artifact;
     target.innerHTML = artifactHTML('需求文档', renderMarkdown(data.artifact));
     await enhance(target);
-    logBehavior(`需求阶段：与客户确认宏观目标，并补充了 4 类防坑设计，最终生成需求文档`);
+    logBehavior(`需求阶段：与客户确认宏观目标，通过多选 + 无尽拷问补全防坑设计，最终生成需求文档`);
     award({ req: local.gotKeys.size >= 4 ? 6 : 3, deliver: 4 }, '产出需求文档', false);
     finishNode(1);
     showCompletion(NODES[0], target);
@@ -548,6 +656,8 @@ async function doGenReqDoc() {
   } catch (e) {
     target.innerHTML = errHTML(e.message);
     if (btn) btn.disabled = false;
+    const endBtn = $('btn-p3-end');
+    if (endBtn) { endBtn.disabled = false; endBtn.textContent = '结束需求分析，生成文档'; }
   }
 }
 
@@ -600,33 +710,653 @@ function pathLearn() {
     </div>`;
   wireLearn($('path'), 1);
   $('path').querySelectorAll('.opt').forEach((o) => o.addEventListener('click', () => chooseN1(o.dataset.go)));
+  scrollIntoWork($('path'));
 }
 
 // ===========================================================================
-//  节点 2~5：AI 生成成果物 + 判断题
+//  节点 3~5：AI 生成成果物 + 判断题
 // ===========================================================================
+const NODE_STEPS = {
+  3: [
+    { k: 1, label: '读任务书' },
+    { k: 2, label: '画结构' },
+    { k: 3, label: '找漏洞' },
+  ],
+  4: [
+    { k: 1, label: '看演示版' },
+    { k: 2, label: '定技术栈' },
+    { k: 3, label: '出项目代码' },
+    { k: 4, label: '定位修改' },
+  ],
+  5: [
+    { k: 1, label: '读代码' },
+    { k: 2, label: '测评审' },
+    { k: 3, label: '定修复' },
+  ],
+  6: [
+    { k: 1, label: '客户验收' },
+    { k: 2, label: '回应修改' },
+    { k: 3, label: '能力画像' },
+  ],
+};
+
+function stepperHTML(steps, phase, label) {
+  return `<div class="n2-stepper" aria-label="${label}">
+    ${steps.map((s, i) => `
+      <div class="n2-step ${phase === s.k ? 'on' : phase > s.k ? 'done' : ''}">
+        <span class="n2-dot">${s.k}</span><span>${s.label}</span>
+      </div>
+      ${i < steps.length - 1 ? '<span class="n2-arrow">-></span>' : ''}
+    `).join('')}
+  </div>`;
+}
+
+function setNodeStepper(nodeId, phase) {
+  const ui = floatingUI();
+  const steps = NODE_STEPS[nodeId];
+  if (!ui || !steps) return;
+  ui.innerHTML = `<div id="node-stepper-wrap" class="floating-stepper">${stepperHTML(steps, phase, `工位 ${nodeId} 进度`)}</div>`;
+}
+
+function entryCardsHTML(nodeId, desc, learnName) {
+  return `<div class="split-paths" id="node-acts">
+    <button class="path-card path-do" data-m="do">
+      <div class="pc-content">
+        <span class="pc-tag">✓ 实操演练</span>
+        <span class="pc-title">直接开始做项目</span>
+        <span class="pc-desc">${desc}</span>
+      </div>
+      <div class="pc-action">进入工位 →</div>
+    </button>
+    <button class="path-card path-learn" data-m="learn">
+      <div class="pc-content">
+        <span class="pc-tag">理论储备</span>
+        <span class="pc-title">系统学习理论</span>
+        <span class="pc-desc">我还不太懂，先像看课本一样，系统学习一下《${learnName}》的知识体系。</span>
+      </div>
+      <div class="pc-action">查看目录 →</div>
+    </button>
+  </div>
+  <div id="node-shell-${nodeId}"></div>`;
+}
+
 function renderGenerateNode(n) {
-  local = { decided: false };
+  local = { decided: false, mode: null };
+  const desc = {
+    3: '进入架构设计场景，让 AI 架构师把任务书转成 ER 图与接口设计，你来检查设计漏洞。',
+    4: '进入编码实现场景，让 AI 编码助手产出核心代码，你来判断代码该改在哪里。',
+    5: '进入质量验收场景，让 AI 评审和测试代码，你来判断哪些缺陷必须先修。',
+  }[n.id] || '进入工作场景，先让 AI 产出成果，再由你做关键判断。';
   content().innerHTML = `
     ${headHTML(n)}
-    ${learnZoneHTML(n.id)}
+    <p class="brief-lite">这一工位会先让 AI 给出可看的工程成果，再由你做关键判断。<b>你想怎么开始？</b><span class="brief-mini">（选错也能随时换）</span></p>
+    ${entryCardsHTML(n.id, desc, n.title)}`;
+  content().querySelectorAll('#node-acts .path-card').forEach((b) => {
+    b.addEventListener('click', () => chooseGenerateNode(n, b.dataset.m));
+  });
+}
+
+function chooseGenerateNode(n, mode) {
+  local.mode = mode;
+  content().querySelectorAll('#node-acts button').forEach((b) => b.classList.toggle('chosen', b.dataset.m === mode));
+  const shell = $(`node-shell-${n.id}`);
+  if (mode === 'do') {
+    setNodeStepper(n.id, 1);
+    if (n.id === 3) renderStructurePrep(n, shell);
+    else if (n.id === 4) renderCodeDemoPrep(n, shell);
+    else renderGenerateAction(n, shell);
+  } else {
+    clearFloatingUI();
+    shell.innerHTML = `${learnZoneHTML(n.id)}
+      <div class="decision">
+        <div class="label">看完了？</div>
+        <div class="q">接下来怎么做？</div>
+        <div class="opt-list">
+          <div class="opt radio" data-go="do" tabindex="0" role="button"><span class="box"></span><div class="o-text"><div class="o-label">开始实操做项目</div><div class="o-hint">回到本工位，完成 AI 成果生成和判断</div></div></div>
+        </div>
+      </div>`;
+    wireLearn(shell, n.id);
+    shell.querySelectorAll('.opt').forEach((o) => o.addEventListener('click', () => chooseGenerateNode(n, o.dataset.go)));
+  }
+  scrollIntoWork(shell);
+}
+
+function renderGenerateAction(n, shell) {
+  shell.innerHTML = `
     <div class="complete" id="gen-bar">
       <div class="info">点右边，让 AI 先把这一步的成果物跑出来，你再判断</div>
       <button class="gen-btn" id="gen-btn">▶ 让 AI 生成《${n.title}》成果</button>
     </div>
     <div id="gen-out"></div>`;
-  wireLearn(content(), n.id);
   $('gen-btn').addEventListener('click', () => doGenerate(n));
+}
+
+const CODE_DEMO_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>校园失物招领演示版</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4efe3; color: #223027; }
+    header { padding: 24px 32px; background: #2f5d4d; color: white; }
+    main { padding: 24px 32px; display: grid; gap: 16px; }
+    form, .card { background: white; border: 1px solid #d8c9ad; border-radius: 8px; padding: 16px; }
+    input, textarea { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; }
+    button { background: #2f5d4d; color: white; border: 0; border-radius: 6px; padding: 10px 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>校园失物招领</h1>
+    <p>先用一个单文件页面，把发布、搜索、认领的主流程演示出来。</p>
+  </header>
+  <main>
+    <form>
+      <h2>发布失物/招领信息</h2>
+      <input placeholder="物品名称，例如：蓝色水杯" />
+      <input placeholder="地点，例如：图书馆二楼" />
+      <textarea placeholder="补充描述"></textarea>
+      <button type="button">发布</button>
+    </form>
+    <section class="card">
+      <h2>失物列表</h2>
+      <p><b>蓝色水杯</b> · 图书馆二楼 · 等待认领</p>
+      <button type="button">我要认领</button>
+    </section>
+  </main>
+</body>
+</html>`;
+
+const CODE_TECH_GROUPS = [
+  {
+    id: 'frontend',
+    title: '前端怎么做？',
+    options: [
+      { id: 'ai', label: '让 AI 定：HTML + CSS + JS', hint: '第一版够轻，学生能直接看懂文件。' },
+      { id: 'vue', label: 'Vue', hint: '适合组件化，但学习门槛高一点。' },
+      { id: 'react', label: 'React', hint: '生态强，适合后续扩展。' },
+    ],
+  },
+  {
+    id: 'backend',
+    title: '后端怎么做？',
+    options: [
+      { id: 'ai', label: '让 AI 定：Node.js + Express', hint: '和当前项目一致，接口写法直观。' },
+      { id: 'python', label: 'Python Flask', hint: '语法简单，适合入门。' },
+      { id: 'java', label: 'Java Spring Boot', hint: '企业常见，但第一版偏重。' },
+    ],
+  },
+  {
+    id: 'data',
+    title: '数据先存哪？',
+    options: [
+      { id: 'ai', label: '让 AI 定：JSON 文件', hint: '先跑通项目，不急着上数据库。' },
+      { id: 'sqlite', label: 'SQLite', hint: '像数据库，但部署仍然轻。' },
+      { id: 'mysql', label: 'MySQL', hint: '更正式，但环境配置更多。' },
+    ],
+  },
+  {
+    id: 'deploy',
+    title: '上线准备按什么来？',
+    options: [
+      { id: 'ai', label: '让 AI 定：先本地跑通，再部署', hint: '先保证能运行，再谈上线。' },
+      { id: 'static', label: '只部署 HTML 演示版', hint: '最快能展示，但不是完整项目。' },
+      { id: 'full', label: '完整前后端部署', hint: '最接近真实交付，需要更多检查。' },
+    ],
+  },
+];
+
+function renderCodeDemoPrep(n, shell) {
+  local.codeTech = {};
+  local.htmlDemoRequests = local.htmlDemoRequests || [];
+  shell.innerHTML = `
+    <div class="decision code-flow" id="html-demo-work">
+      <div class="label">第一步：让 AI 生成可视化演示稿</div>
+      <div class="q">AI 会汇总前面的需求文档、任务书、结构设计和你的取舍，生成一个单文件 HTML 原型。你可以不断补充需求，让它直接改页面和业务逻辑。</div>
+      <p class="code-note">这一版不是最终项目，它的作用是：先把“要做出来的东西”变成可看的页面。确认页面能表达主流程后，再进入技术选型。</p>
+      <div class="decision-submit">
+        <button id="html-demo-generate">让 AI 生成可视化演示稿</button>
+      </div>
+      <div id="html-demo-out"></div>
+    </div>`;
+  $('html-demo-generate').addEventListener('click', () => generateHtmlDemo(n, shell));
+}
+
+function extractHtmlFromArtifact(artifact) {
+  const text = String(artifact || '');
+  const fenced = text.match(/```html\s*([\s\S]*?)```/i) || text.match(/```\s*([\s\S]*?<html[\s\S]*?)```/i);
+  if (fenced) return fenced[1].trim();
+  const start = text.search(/<!doctype html|<html/i);
+  if (start >= 0) return text.slice(start).trim();
+  return `<main style="font-family:system-ui;padding:24px"><h1>演示稿</h1><pre>${escapeHtml(text)}</pre></main>`;
+}
+
+function htmlDemoContext() {
+  const asks = (local.htmlDemoRequests || []).map((x, i) => `${i + 1}. ${x}`).join('\n');
+  return `${contextSoFar()}\n\n【当前任务】\n请基于以上所有成果生成单文件 HTML 可视化演示稿。它要用于给学生和客户看，不是最终工程代码。\n\n【学生补充的原型修改需求】\n${asks || '暂无，先生成第一版。'}\n\n【上一版 HTML】\n${local.htmlDemoHTML || '暂无'}`;
+}
+
+async function generateHtmlDemo(n, shell) {
+  const btn = $('html-demo-generate');
+  const out = $('html-demo-out');
+  btn.disabled = true;
+  btn.textContent = 'AI 正在生成演示稿...';
+  out.innerHTML = loadingHTML('AI 正在汇总前面所有信息，生成单文件 HTML 可视化演示稿...');
+  try {
+    const data = await api.generate('htmlDemo', htmlDemoContext());
+    local.htmlDemoArtifact = data.artifact;
+    local.htmlDemoHTML = extractHtmlFromArtifact(data.artifact);
+    state.artifacts.htmlDemo = data.artifact;
+    logBehavior('出代码：让 AI 基于前面成果生成可视化 HTML 演示稿');
+    out.innerHTML = renderHtmlDemoResult();
+    wireHtmlDemoActions(n, shell);
+    await enhance(out);
+  } catch (e) {
+    out.innerHTML = errHTML(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = local.htmlDemoHTML ? '重新生成可视化演示稿' : '让 AI 生成可视化演示稿';
+  }
+}
+
+function renderHtmlDemoResult() {
+  return `
+    <div class="html-demo-result">
+      <div class="code-demo-grid">
+        <div class="html-preview-shell">
+          <div class="mini-label">完整页面预览</div>
+          <div class="html-preview-empty">
+            <b>页面内预览可能被浏览器限制</b>
+            <p>点击下方按钮，会把当前 HTML 保存成本地预览页，并在新窗口打开。这样能完整测试页面样式、按钮和业务逻辑。</p>
+            <div class="decision-submit tb-actions">
+              <button id="open-html-demo" type="button">打开完整演示稿</button>
+              <button class="ghost" id="download-html-demo" type="button">下载 HTML 文件</button>
+              <button class="ghost" id="copy-html-demo-url" type="button" disabled>复制演示链接</button>
+            </div>
+            <div id="html-demo-link" class="code-note"></div>
+          </div>
+        </div>
+        <div class="code-snippet">
+          <div class="mini-label">单文件 HTML 代码</div>
+          <pre><code>${escapeHtml(local.htmlDemoHTML || '')}</code></pre>
+        </div>
+      </div>
+      <label class="tb-goal">
+        <span>继续补充需求，AI 会直接改 HTML 页面和业务逻辑</span>
+        <input id="html-demo-more" placeholder="例如：列表里加搜索框；认领前要填写证明；联系方式审核通过后才显示。" />
+      </label>
+      <div class="decision-submit tb-actions">
+        <button id="html-demo-iterate" type="button">补到页面里，再生成一版</button>
+        <button id="code-to-tech" type="button">这个演示稿可以，进入技术选型</button>
+      </div>
+    </div>`;
+}
+
+function wireHtmlDemoActions(n, shell) {
+  $('open-html-demo')?.addEventListener('click', async () => {
+    const btn = $('open-html-demo');
+    const link = $('html-demo-link');
+    btn.disabled = true;
+    btn.textContent = '正在准备预览...';
+    try {
+      const data = await api.previewHtmlDemo(local.htmlDemoHTML || '');
+      const absoluteUrl = new URL(data.url, window.location.origin).href;
+      local.htmlDemoPreviewUrl = absoluteUrl;
+      window.open(absoluteUrl, '_blank', 'noopener,noreferrer');
+      link.innerHTML = `演示链接：<a href="${escapeHtml(absoluteUrl)}" target="_blank" rel="noreferrer">${escapeHtml(absoluteUrl)}</a>`;
+      const copyBtn = $('copy-html-demo-url');
+      if (copyBtn) copyBtn.disabled = false;
+      logBehavior('出代码：在新窗口打开了 HTML 可视化演示稿');
+    } catch (e) {
+      link.innerHTML = `<span class="err-inline">预览失败：${escapeHtml(e.message)}</span>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '打开完整演示稿';
+    }
+  });
+  $('download-html-demo')?.addEventListener('click', () => {
+    const blob = new Blob([local.htmlDemoHTML || ''], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'html-demo.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    logBehavior('出代码：下载了 HTML 可视化演示稿');
+  });
+  $('copy-html-demo-url')?.addEventListener('click', async () => {
+    if (!local.htmlDemoPreviewUrl) return;
+    await navigator.clipboard.writeText(local.htmlDemoPreviewUrl);
+    $('copy-html-demo-url').textContent = '已复制';
+  });
+  $('html-demo-iterate')?.addEventListener('click', () => {
+    const more = $('html-demo-more').value.trim();
+    if (more) local.htmlDemoRequests.push(more);
+    generateHtmlDemo(n, shell);
+  });
+  $('code-to-tech')?.addEventListener('click', () => {
+    setNodeStepper(4, 2);
+    logBehavior('出代码：确认 AI 生成的可视化演示稿，进入技术选型');
+    award({ ai: 4, design: 3 }, '确认可视化演示稿', false);
+    renderCodeTechChoices(n, shell);
+    scrollIntoWork(shell);
+  });
+}
+
+function renderCodeTechChoices(n, shell) {
+  shell.innerHTML = `
+    <div class="decision code-flow">
+      <div class="label">第二步：技术选型不是炫技，是为了跑通第一版</div>
+      <div class="q">如果你不确定，就选“让 AI 定”。这一站要学的是：技术选择要服务于 MVP，而不是越复杂越好。</div>
+      <div class="tech-grid">
+        ${CODE_TECH_GROUPS.map((g) => `
+          <div class="tech-group" data-group="${g.id}">
+            <h4>${g.title}</h4>
+            ${g.options.map((o, idx) => `
+              <button class="tech-option ${idx === 0 ? 'on' : ''}" type="button" data-group="${g.id}" data-id="${o.id}">
+                <b>${o.label}</b><span>${o.hint}</span>
+              </button>`).join('')}
+          </div>`).join('')}
+      </div>
+      <label class="tb-goal">
+        <span>你希望第一版项目优先做到什么程度？</span>
+        <input id="code-goal" value="先生成一个能本地运行、能演示发布/搜索/认领/审核主流程的完整项目。" />
+      </label>
+      <div class="decision-submit tb-actions">
+        <button class="ghost" id="code-back-demo">返回看演示版</button>
+        <button id="code-generate-project">确认技术选型，生成完整项目代码</button>
+      </div>
+    </div>
+    <div id="gen-out"></div>`;
+  CODE_TECH_GROUPS.forEach((g) => { local.codeTech[g.id] = 'ai'; });
+  shell.querySelectorAll('.tech-option').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const group = btn.dataset.group;
+      local.codeTech[group] = btn.dataset.id;
+      shell.querySelectorAll(`.tech-option[data-group="${group}"]`).forEach((b) => b.classList.remove('on'));
+      btn.classList.add('on');
+    });
+  });
+  $('code-back-demo').addEventListener('click', () => {
+    setNodeStepper(4, 1);
+    renderCodeDemoPrep(n, shell);
+  });
+  $('code-generate-project').addEventListener('click', () => {
+    local.codeGoal = $('code-goal').value.trim();
+    doGenerateCodeProject(n, shell);
+  });
+}
+
+function codeTechSummary() {
+  if (!local.codeTech) return '';
+  const lines = CODE_TECH_GROUPS.map((g) => {
+    const picked = g.options.find((o) => o.id === local.codeTech[g.id]) || g.options[0];
+    return `${g.title}${picked.label}`;
+  });
+  return `\n\n【学生在出代码前的技术选型】\n${lines.join('\n')}\n第一版目标：${local.codeGoal || '先生成一个能本地运行、能演示主流程的完整项目。'}\n请不要只输出某一个接口片段，要输出一个人类能理解、学生能照着搭起来的完整项目骨架。`;
+}
+
+function codeProjectContextText() {
+  const demoRequests = (local.htmlDemoRequests || []).map((x, i) => `${i + 1}. ${x}`).join('\n') || '暂无';
+  return [
+    contextSoFar(),
+    '',
+    '【第三步生成完整项目必须使用的材料】',
+    '',
+    '【最终版演示 HTML】',
+    local.htmlDemoHTML || '暂无',
+    '',
+    '【学生补充过的页面/业务逻辑要求】',
+    demoRequests,
+    '',
+    '【技术选型】',
+    codeTechSummary(),
+    '',
+    '【需求文档】',
+    state.artifacts.requirements || '暂无',
+    '',
+    '【MVP 任务书】',
+    local.finalTaskBook || state.artifacts.userStories || '暂无',
+    '',
+    '【ER 结构设计】',
+    state.artifacts.erDiagram || '暂无',
+  ].join('\n');
+}
+
+async function doGenerateCodeProject(n, shell) {
+  const out = $('gen-out');
+  setNodeStepper(4, 3);
+  shell.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  out.innerHTML = loadingHTML('AI 正在按你的技术选型生成第一版完整项目代码...');
+  try {
+    const data = await api.buildProject(projectPayload());
+    local.projectFiles = data.files || [];
+    state.artifacts[n.gen] = data.artifact;
+    logBehavior('出代码：完成技术选型后，让 AI 生成第一版完整项目代码');
+    out.innerHTML = artifactHTML(n.title, renderMarkdown(data.artifact));
+    await enhance(out);
+    mountProjectActions(out);
+    setNodeStepper(4, 4);
+    if (data.decision && data.decision.hasDecision) mountDecision(out, n, data.decision);
+    else {
+      finishNode(n.id);
+      showCompletion(n, out);
+    }
+  } catch (e) {
+    out.innerHTML = errHTML(e.message);
+    renderCodeTechChoices(n, shell);
+  }
+}
+
+function projectPayload() {
+  return {
+    htmlDemo: local.htmlDemoHTML || '',
+    htmlDemoArtifact: local.htmlDemoArtifact || state.artifacts.htmlDemo || '',
+    htmlDemoRequests: local.htmlDemoRequests || [],
+    tech: local.codeTech || {},
+    goal: local.codeGoal || '',
+    requirements: state.artifacts.requirements || '',
+    taskBook: local.finalTaskBook || state.artifacts.userStories || '',
+    erDiagram: state.artifacts.erDiagram || '',
+    context: codeProjectContextText(),
+    code: state.artifacts.code || '',
+    files: local.projectFiles || [],
+  };
+}
+
+function mountProjectActions(parent) {
+  const wrap = document.createElement('div');
+  wrap.className = 'project-actions decision';
+  wrap.innerHTML = `
+    <div class="label">完整项目交付物</div>
+    <div class="q">项目代码已经生成。你可以下载压缩包，也可以直接在本机一键运行，然后把链接发给学生打开。</div>
+    <p class="code-note">提示：下载包适合交给学生自己拆开看；一键运行适合课堂演示，系统会在本地启动一个可访问地址。</p>
+    <div class="decision-submit tb-actions">
+      <button id="download-project" type="button">下载完整项目压缩包</button>
+      <button id="run-project" type="button">一键本地运行项目</button>
+    </div>
+    <div id="project-run-out"></div>`;
+  parent.appendChild(wrap);
+
+  $('download-project').addEventListener('click', async () => {
+    const btn = $('download-project');
+    btn.disabled = true;
+    btn.textContent = '正在打包...';
+    try {
+      const blob = await api.downloadProject(projectPayload());
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'lost-found-mvp.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      logBehavior('出代码：下载了完整项目压缩包');
+    } catch (e) {
+      $('project-run-out').innerHTML = errHTML(e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '下载完整项目压缩包';
+    }
+  });
+
+  $('run-project').addEventListener('click', async () => {
+    const btn = $('run-project');
+    const out = $('project-run-out');
+    btn.disabled = true;
+    btn.textContent = '正在启动...';
+    out.innerHTML = loadingHTML('正在把项目写入本地目录并启动服务...');
+    try {
+      const data = await api.runProject(projectPayload());
+      out.innerHTML = `
+        <div class="run-result">
+          <b>项目已在本地运行：</b>
+          <a href="${escapeHtml(data.url)}" target="_blank" rel="noreferrer">${escapeHtml(data.url)}</a>
+          <button id="copy-run-url" type="button">复制链接给学生</button>
+          <p class="code-note">学生在同一台电脑打开这个链接即可查看；如果要发给其他电脑，需要部署上线或配置局域网访问。</p>
+        </div>`;
+      $('copy-run-url').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(data.url);
+        $('copy-run-url').textContent = '已复制';
+      });
+      logBehavior(`出代码：一键本地运行项目，地址 ${data.url}`);
+    } catch (e) {
+      out.innerHTML = errHTML(e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '一键本地运行项目';
+    }
+  });
+}
+
+const STRUCTURE_TERMS = [
+  { id: 'user', label: '用户', hint: '谁在系统里发布、认领、审核。' },
+  { id: 'item', label: '失物/寻物信息', hint: '系统要长期保存的核心内容。' },
+  { id: 'claim', label: '认领申请', hint: '谁想认领哪件物品，以及他说了什么证明。' },
+  { id: 'contact', label: '联系方式', hint: '能联系，但要注意隐私。' },
+  { id: 'auditStatus', label: '审核状态', hint: '待审核、通过、驳回这些流程位置。' },
+  { id: 'points', label: '积分排行榜', hint: '展示增强功能，第一版不一定要存。' },
+  { id: 'comments', label: '评论', hint: '互动功能，会带来管理成本。' },
+  { id: 'hotRank', label: '校园热榜', hint: '展示型内容，不是找回物品的主线。' },
+];
+
+function renderStructurePrep(n, shell) {
+  local.structureTerms = new Set();
+  local.structureAnswers = {};
+  shell.innerHTML = `
+    <div class="decision structure-prep">
+      <div class="label">第一步：先从任务书里找业务名词</div>
+      <div class="q">先别管什么叫 ER 图。你只要找：这个系统里有哪些东西，需要被记录下来、以后还能查到？</div>
+      <div class="structure-term-list">
+        ${STRUCTURE_TERMS.map((t) => `
+          <button class="structure-term" type="button" data-id="${t.id}">
+            <b>${t.label}</b><span>${t.hint}</span>
+          </button>`).join('')}
+      </div>
+
+      <div class="structure-quiz">
+        <div class="label">第二步：判断对象之间的关系</div>
+        <div class="q">一个用户和“失物/招领信息”是什么关系？</div>
+        <div class="opt-list">
+          <div class="opt radio" data-q="userPosts" data-id="many" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">一个用户可以发布多条失物/招领信息</div><div class="o-hint">一对多：一个用户对应多条发布记录。</div></div></div>
+          <div class="opt radio" data-q="userPosts" data-id="one" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">一个用户只能发布一条信息</div><div class="o-hint">太死了，真实系统里用户可能多次发布。</div></div></div>
+          <div class="opt radio" data-q="userPosts" data-id="none" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">发布信息不用记录是谁发的</div><div class="o-hint">这样后续无法联系发布者，也无法做管理。</div></div></div>
+        </div>
+      </div>
+
+      <div class="structure-quiz">
+        <div class="q">如果有人想认领一件物品，这条“认领申请”应该挂在哪里？</div>
+        <div class="opt-list">
+          <div class="opt radio" data-q="claimBelongs" data-id="item" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">挂在某一条失物信息下面</div><div class="o-hint">ER 图的一对多：一条失物信息可以收到多个认领申请。</div></div></div>
+          <div class="opt radio" data-q="claimBelongs" data-id="alone" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">单独放着，和失物信息没关系</div><div class="o-hint">数据会断开，之后查不出申请是冲哪件物品来的。</div></div></div>
+          <div class="opt radio" data-q="claimBelongs" data-id="points" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">挂在积分排行榜下面</div><div class="o-hint">排行榜是展示功能，不应该承载核心业务关系。</div></div></div>
+        </div>
+      </div>
+
+      <div class="structure-quiz">
+        <div class="label">第三步：找流程必须要有的字段</div>
+        <div class="q">管理员审核认领申请时，“待审核 / 通过 / 驳回”这些状态应该放在哪里？</div>
+        <div class="opt-list">
+          <div class="opt radio" data-q="auditStatus" data-id="claim" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">放在认领申请里作为状态字段</div><div class="o-hint">状态字段：记录一件事当前走到哪一步。</div></div></div>
+          <div class="opt radio" data-q="auditStatus" data-id="user" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">放在用户表里</div><div class="o-hint">用户是人，不适合记录某一次申请的审核结果。</div></div></div>
+          <div class="opt radio" data-q="auditStatus" data-id="hotRank" tabindex="0" role="radio" aria-checked="false"><span class="box"></span><div class="o-text"><div class="o-label">放在校园热榜里</div><div class="o-hint">热榜是展示功能，和审核流程无关。</div></div></div>
+        </div>
+      </div>
+
+      <label class="tb-goal">
+        <span>你觉得最容易漏掉的结构细节是什么？</span>
+        <input id="structure-note" value="联系方式和审核状态容易漏，因为它们不是页面上最显眼的功能，但会影响隐私和流程闭环。" />
+      </label>
+      <div class="decision-submit">
+        <button id="structure-confirm" disabled>根据我的判断生成结构设计</button>
+      </div>
+    </div>
+    <div id="gen-out"></div>`;
+
+  const confirm = $('structure-confirm');
+  const updateReady = () => {
+    confirm.disabled = local.structureTerms.size === 0 || !local.structureAnswers.userPosts || !local.structureAnswers.claimBelongs || !local.structureAnswers.auditStatus;
+  };
+  shell.querySelectorAll('.structure-term').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.classList.toggle('on');
+      btn.classList.contains('on') ? local.structureTerms.add(btn.dataset.id) : local.structureTerms.delete(btn.dataset.id);
+      updateReady();
+    });
+  });
+  shell.querySelectorAll('.structure-quiz .opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      const q = opt.dataset.q;
+      shell.querySelectorAll(`.structure-quiz .opt[data-q="${q}"]`).forEach((o) => {
+        o.classList.remove('sel');
+        o.setAttribute('aria-checked', 'false');
+      });
+      opt.classList.add('sel');
+      opt.setAttribute('aria-checked', 'true');
+      local.structureAnswers[q] = opt.dataset.id;
+      updateReady();
+    });
+  });
+  confirm.addEventListener('click', () => {
+    local.structureNote = $('structure-note').value.trim();
+    logBehavior(`画结构：先圈出业务名词并判断关键关系，准备生成结构图`);
+    award({ design: 5, req: 2 }, '结构设计前预判', false);
+    renderGenerateAction(n, shell);
+    setNodeStepper(n.id, 2);
+    scrollIntoWork(shell);
+  });
+}
+
+function structurePrepSummary() {
+  if (!local.structureTerms) return '';
+  const names = STRUCTURE_TERMS.filter((t) => local.structureTerms.has(t.id)).map((t) => t.label);
+  const relationMap = {
+    many: '一个用户可以发布多条失物/招领信息（一对多关系）',
+    one: '一个用户只能发布一条信息',
+    none: '发布信息不用记录是谁发的',
+    item: '认领申请挂在某一条失物信息下面（一对多关系）',
+    alone: '认领申请单独放着，和失物信息没关系',
+    points: '认领申请挂在积分排行榜下面',
+    claim: '审核状态放在认领申请里作为状态字段',
+    user: '审核状态放在用户表里',
+    hotRank: '审核状态放在校园热榜里',
+  };
+  return `\n\n【学生在画结构前的预判】\n圈出的业务名词：${names.join('、') || '无'}\n用户与发布信息关系：${relationMap[local.structureAnswers.userPosts] || '未判断'}\n认领申请关系：${relationMap[local.structureAnswers.claimBelongs] || '未判断'}\n审核状态判断：${relationMap[local.structureAnswers.auditStatus] || '未判断'}\n容易漏掉的结构细节：${local.structureNote || '未填写'}`;
 }
 
 async function doGenerate(n) {
   const bar = $('gen-bar');
   const out = $('gen-out');
+  setNodeStepper(n.id, 2);
   $('gen-btn').disabled = true;
   bar.querySelector('.info').textContent = '生成中…';
   out.innerHTML = loadingHTML(`AI 正在生成《${n.title}》的成果物…`);
   try {
-    const data = await api.generate(n.gen, contextSoFar());
+    const extra = n.id === 3 ? structurePrepSummary() : '';
+    const data = await api.generate(n.gen, contextSoFar() + extra);
     state.artifacts[n.gen] = data.artifact;
     logBehavior(`在《${n.title}》工位让 AI 生成了成果物`);
 
@@ -635,6 +1365,7 @@ async function doGenerate(n) {
     bar.remove();
 
     if (data.decision && data.decision.hasDecision) {
+      setNodeStepper(n.id, 3);
       mountDecision(out, n, data.decision);
     } else {
       finishNode(n.id);
@@ -833,6 +1564,7 @@ function chooseN2(n, mode) {
     wireLearn(shell, 2);
     shell.querySelectorAll('.opt').forEach((o) => o.addEventListener('click', () => chooseN2(n, o.dataset.go)));
   }
+  scrollIntoWork($('n2-shell'));
 }
 
 function renderNode2Phase(n) {
@@ -944,11 +1676,75 @@ function renderNode2FeatureLevels(n) {
     award({ design: verdict === 'great' ? 14 : verdict === 'ok' ? 8 : 2, ai: 3 }, 'MVP 功能分层取舍', verdict === 'off');
     showVerdict(body.querySelector('.decision'), { verdict, feedback });
     btn.remove();
-    const next = document.createElement('div');
-    next.className = 'decision-submit';
-    next.innerHTML = '<button id="n2-to-phase3">进入第三步：生成开发任务书</button>';
-    body.querySelector('.decision').appendChild(next);
-    $('n2-to-phase3').addEventListener('click', () => { local.phase = 3; renderNode2Phase(n); });
+    local.scopeQuestions = buildScopeQuestions();
+    local.scopeQuestionIndex = 0;
+    local.scopeClarifications = [];
+    mountScopeQuestion(n, body.querySelector('.decision'));
+  });
+}
+
+function buildScopeQuestions() {
+  const levels = local.featureLevels || {};
+  const must = N2_FEATURES.filter((f) => levels[f.id] === 'must').map((f) => f.label);
+  const later = N2_FEATURES.filter((f) => levels[f.id] === 'later').map((f) => f.label);
+  const no = N2_FEATURES.filter((f) => levels[f.id] === 'no').map((f) => f.label);
+  const questions = [];
+  if (must.includes('联系方式保护')) {
+    questions.push('你把“联系方式保护”放进第一版了。那第一版里，联系方式应该在什么时机、对谁显示？');
+  }
+  if (must.includes('管理员审核')) {
+    questions.push('你保留了“管理员审核”。第一版审核时，管理员至少要能看到哪些信息，才能判断是否通过认领？');
+  }
+  if (must.includes('认领申请')) {
+    questions.push('你把“认领申请”列为必须做。认领人提交申请时，至少要填写什么证明，才能降低冒领风险？');
+  }
+  if (later.length) {
+    questions.push(`你把“${later[0]}”放到以后做。什么情况下你会把它提前到第一版？`);
+  }
+  if (no.length) {
+    questions.push(`你暂不考虑“${no[0]}”。如果客户坚持要做，你会怎么解释“为什么第一版先不做”？`);
+  }
+  questions.push('如果第一版只能交付 5 个任务，你会用哪一句话提醒开发同学“别把范围做大”？');
+  return questions;
+}
+
+function mountScopeQuestion(n, parent) {
+  const wrap = document.createElement('div');
+  wrap.className = 'scope-mentor';
+  parent.appendChild(wrap);
+  renderScopeQuestion(n, wrap);
+}
+
+function renderScopeQuestion(n, wrap) {
+  const questions = local.scopeQuestions || buildScopeQuestions();
+  const index = local.scopeQuestionIndex || 0;
+  const q = questions[index % questions.length];
+  wrap.innerHTML = `
+    <div class="label">AI 产品经理追问</div>
+    <div class="q">${escapeHtml(q)}</div>
+    <p class="scope-note">这一步不是改答案，而是把“范围”说细一点。你可以继续让 AI 追问，也可以结束追问进入任务书确认。</p>
+    <textarea id="scope-answer" rows="3" placeholder="用一两句话回答，例如：联系方式只在认领审核通过后给双方显示，普通浏览列表时隐藏。"></textarea>
+    <div class="decision-submit tb-actions">
+      <button id="scope-more" type="button">继续追问</button>
+      <button class="ghost" id="scope-finish" type="button">结束追问，进入下一步</button>
+    </div>`;
+  const saveAnswer = () => {
+    const answer = $('scope-answer')?.value.trim();
+    if (answer) {
+      local.scopeClarifications.push({ question: q, answer });
+      logBehavior(`任务拆解：回答范围追问「${q}」：${answer}`);
+      award({ design: 2, req: 1 }, '细化 MVP 范围', false);
+    }
+  };
+  $('scope-more').addEventListener('click', () => {
+    saveAnswer();
+    local.scopeQuestionIndex = index + 1;
+    renderScopeQuestion(n, wrap);
+  });
+  $('scope-finish').addEventListener('click', () => {
+    saveAnswer();
+    local.phase = 3;
+    renderNode2Phase(n);
   });
 }
 
@@ -956,17 +1752,67 @@ function node2ChoiceSummary() {
   const flow = N2_MAIN_FLOWS.find((o) => o.id === local.mainFlowChoice)?.label || '未选择';
   const grouped = Object.fromEntries(N2_LEVELS.map((l) => [l.id, []]));
   N2_FEATURES.forEach((f) => grouped[local.featureLevels[f.id] || 'no'].push(f.label));
-  return `【学生选择的业务主线】\n${flow}\n\n【学生划定的 MVP 范围】\n必须做：${grouped.must.join('、') || '无'}\n以后做：${grouped.later.join('、') || '无'}\n暂不考虑：${grouped.no.join('、') || '无'}`;
+  const goal = local.taskBookGoal || '先让发布、查找、认领、审核这条主线跑通。';
+  const clarifications = (local.scopeClarifications || [])
+    .map((x, i) => `${i + 1}. 问：${x.question}\n   答：${x.answer}`)
+    .join('\n');
+  return `【学生选择的业务主线】\n${flow}\n\n【学生确认的第一版目标】\n${goal}\n\n【学生划定的 MVP 范围】\n必须做：${grouped.must.join('、') || '无'}\n以后做：${grouped.later.join('、') || '无'}\n暂不考虑：${grouped.no.join('、') || '无'}\n\n【范围追问记录】\n${clarifications || '学生未补充范围细节'}`;
+}
+
+function node2PlanGroups() {
+  const flow = N2_MAIN_FLOWS.find((o) => o.id === local.mainFlowChoice)?.label || '未选择';
+  const grouped = Object.fromEntries(N2_LEVELS.map((l) => [l.id, []]));
+  N2_FEATURES.forEach((f) => grouped[local.featureLevels[f.id] || 'no'].push(f.label));
+  return { flow, grouped };
+}
+
+function listPills(items) {
+  return (items && items.length)
+    ? items.map((x) => `<span>${escapeHtml(x)}</span>`).join('')
+    : '<em>暂无</em>';
 }
 
 function renderNode2TaskBook(n) {
   const body = $('n2-body');
+  const { flow, grouped } = node2PlanGroups();
   body.innerHTML = `
-    <div class="complete" id="n2-gen-bar">
-      <div class="info">前两步已经完成。现在让 AI 根据需求文档和你的取舍，生成《第一版 MVP 任务书》。</div>
-      <button class="gen-btn" id="n2-gen-book">生成开发任务书</button>
+    <div class="decision taskbook-confirm" id="n2-gen-bar">
+      <div class="label">生成前确认</div>
+      <div class="q">先确认一下：你要把哪版产品交给程序员？</div>
+      <p class="tb-intro">任务书不是让 AI 重新想功能，而是把你刚才做出的产品取舍，翻译成开发同学能开工的任务清单。AI 会根据下面这些范围生成。</p>
+      <div class="tb-summary">
+        <div class="tb-row">
+          <b>业务主线</b>
+          <p>${escapeHtml(flow)}</p>
+        </div>
+        <div class="tb-row">
+          <b>第一版必须做</b>
+          <div class="tb-pills">${listPills(grouped.must)}</div>
+        </div>
+        <div class="tb-row">
+          <b>以后做</b>
+          <div class="tb-pills">${listPills(grouped.later)}</div>
+        </div>
+        <div class="tb-row">
+          <b>暂不考虑</b>
+          <div class="tb-pills">${listPills(grouped.no)}</div>
+        </div>
+      </div>
+      <label class="tb-goal">
+        <span>用一句话确认第一版目标</span>
+        <input id="n2-goal" value="先让发布、查找、认领、审核这条主线跑通。" />
+      </label>
+      <div class="decision-submit tb-actions">
+        <button class="ghost" id="n2-back-scope" type="button">返回调整范围</button>
+        <button id="n2-gen-book" type="button">确认，按这个范围生成任务书</button>
+      </div>
     </div>`;
-  $('n2-gen-book').addEventListener('click', () => genNode2TaskBook(n));
+  $('n2-back-scope').addEventListener('click', () => { local.phase = 2; renderNode2Phase(n); });
+  $('n2-gen-book').addEventListener('click', () => {
+    local.taskBookGoal = $('n2-goal').value.trim() || '先让发布、查找、认领、审核这条主线跑通。';
+    logBehavior(`任务拆解：生成任务书前确认第一版目标：${local.taskBookGoal}`);
+    genNode2TaskBook(n);
+  });
 }
 
 async function genNode2TaskBook(n) {
@@ -996,9 +1842,45 @@ async function genNode2TaskBook(n) {
 //  节点 6：客户验收 + 能力画像
 // ===========================================================================
 function renderNode6(n) {
-  local = { history: [], started: false, replied: 0 };
+  local = { history: [], started: false, replied: 0, mode: null };
   content().innerHTML = `
     ${headHTML(n)}
+    <p class="brief-lite">最后一步不是“写完就算”，而是要让客户验收、回应修改意见，并生成你的能力画像。<b>你想怎么开始？</b><span class="brief-mini">（选错也能随时换）</span></p>
+    ${entryCardsHTML(6, '进入客户验收场景，听取客户意见、给出修改回应，最后生成能力画像。', '交付验收')}`;
+
+  content().querySelectorAll('#node-acts .path-card').forEach((b) => {
+    b.addEventListener('click', () => chooseN6(n, b.dataset.m));
+  });
+}
+
+function chooseN6(n, mode) {
+  local.mode = mode;
+  content().querySelectorAll('#node-acts button').forEach((b) => b.classList.toggle('chosen', b.dataset.m === mode));
+  const shell = $('node-shell-6');
+  if (mode === 'do') {
+    renderNode6Work(n, shell);
+  } else {
+    clearFloatingUI();
+    shell.innerHTML = `${learnZoneHTML(6)}
+      <div class="decision">
+        <div class="label">看完了？</div>
+        <div class="q">接下来怎么做？</div>
+        <div class="opt-list">
+          <div class="opt radio" data-go="do" tabindex="0" role="button"><span class="box"></span><div class="o-text"><div class="o-label">开始实操做项目</div><div class="o-hint">进入客户验收，完成交付闭环</div></div></div>
+        </div>
+      </div>`;
+    wireLearn(shell, 6);
+    shell.querySelectorAll('.opt').forEach((o) => o.addEventListener('click', () => chooseN6(n, o.dataset.go)));
+  }
+  scrollIntoWork(shell);
+}
+
+function renderNode6Work(n, shell) {
+  local.history = [];
+  local.started = false;
+  local.replied = 0;
+  setNodeStepper(6, 1);
+  shell.innerHTML = `
     <div class="dialogue">
       <div class="d-head"><span class="live">客户验收中 · 张老师</span><span>认真回应验收意见</span></div>
       <div class="chat-log" id="chat-log"></div>
@@ -1008,14 +1890,12 @@ function renderNode6(n) {
       </div>
       <div class="hint">站在交付角度想：客户的担忧合理吗？怎么改最稳妥？</div>
     </div>
-    ${learnZoneHTML(6)}
     <div class="complete">
       <div class="info">回应客户的验收意见后，可生成你的能力画像</div>
       <button class="gen-btn" id="gen-portrait" disabled>▶ 完成验收 · 生成能力画像</button>
     </div>
     <div id="portrait-out"></div>`;
 
-  wireLearn(content(), 6);
   $('chat-send').addEventListener('click', sendN6);
   $('chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendN6(); });
   $('gen-portrait').addEventListener('click', genPortrait);
@@ -1028,6 +1908,7 @@ async function sendN6() {
   const inp = $('chat-in');
   const q = inp.value.trim();
   if (!q || local.busy) return;
+  setNodeStepper(6, 2);
   inp.value = '';
   addMsg('you', '我', q);
   local.history.push({ role: 'user', content: q });
@@ -1054,6 +1935,7 @@ async function sendN6() {
 
 async function genPortrait() {
   const btn = $('gen-portrait');
+  setNodeStepper(6, 3);
   btn.disabled = true;
   const out = $('portrait-out');
   out.innerHTML = loadingHTML('AI 正在根据你这一路的真实行为，生成能力画像…');

@@ -29,6 +29,31 @@ export const CHAT_SCHEMA = {
   },
 };
 
+// 节点 1 阶段 2 后的【无尽拷问】：AI 抛出新的防坑细节问题 + 3 个选项
+export const QUIZ_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['feedback', 'question', 'options', 'dims'],
+  properties: {
+    feedback: { type: 'string' },
+    question: { type: 'string' },
+    options: {
+      type: 'array',
+      minItems: 2,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'label'],
+        properties: {
+          id: { type: 'string' },
+          label: { type: 'string' },
+        },
+      },
+    },
+    dims: dimsSchema,
+  },
+};
+
 // 生成型工位（节点 2~5 / 节点 1 文档）：成果物 + 可选判断题
 export const GENERATE_SCHEMA = {
   type: 'object',
@@ -59,6 +84,29 @@ export const GENERATE_SCHEMA = {
         },
       },
     },
+  },
+};
+
+export const PROJECT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['artifact', 'files', 'decision'],
+  properties: {
+    artifact: { type: 'string' },
+    files: {
+      type: 'array',
+      minItems: 1,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['path', 'content'],
+        properties: {
+          path: { type: 'string' },
+          content: { type: 'string' },
+        },
+      },
+    },
+    decision: GENERATE_SCHEMA.properties.decision,
   },
 };
 

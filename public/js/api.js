@@ -13,6 +13,16 @@ async function post(url, body) {
   return data;
 }
 
+async function postBlob(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.text()) || `请求失败：${res.status}`);
+  return res.blob();
+}
+
 export const api = {
   health: () => fetch('/api/health').then((r) => r.json()),
 
@@ -28,4 +38,8 @@ export const api = {
 
   // 能力画像（节点 6）
   portrait: (scores, log) => post('/api/portrait', { scores, log }),
+  buildProject: (payload) => post('/api/project/build', payload),
+  downloadProject: (payload) => postBlob('/api/project/download', payload),
+  runProject: (payload) => post('/api/project/run', payload),
+  previewHtmlDemo: (html) => post('/api/html-demo/preview', { html }),
 };
