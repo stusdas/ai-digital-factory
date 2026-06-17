@@ -1858,19 +1858,101 @@ function deployContext() {
   const techLines = Object.keys(tech).length
     ? Object.entries(tech).map(([k, v]) => `- ${k}: ${v}`).join('\n')
     : '（学生没明确选技术栈，按"AI 定"默认：Node + Express + 静态前端）';
+  const runInfo = detectRunInfo();
   return [
     contextSoFar() || '（暂无前置工位成果摘要）',
     '',
-    '【项目本地运行信息】',
+    '【项目本地运行信息（从第 4 步实际产物推断，不写死）】',
     `项目名：${(NODES[0] && NODES[0].title) || '当前项目'}`,
     `技术栈：\n${techLines}`,
-    `本地地址：http://localhost:3000 （Node 默认可由 npm start 启动）`,
-    `第 4 步已生成的产物：${local.projectFiles && local.projectFiles.length ? local.projectFiles.length + ' 个项目文件' : '暂无'}`,
-    `第 4 步本地启动方式：npm install && npm start`,
+    `第 4 步已生成的产物：${local.projectFiles && local.projectFiles.length ? local.projectFiles.length + ' 个项目文件（含 ' + runInfo.fileTypes.join(' / ') + '）' : '暂无'}`,
+    `推断出的本地启动方式：${runInfo.startCmd}`,
+    `推断出的本地访问地址：${runInfo.url}`,
+    `推断依据：${runInfo.evidence}`,
     '',
     '【学生说明（可选）】',
     local.deployNote || '（暂无）',
   ].join('\n');
+}
+
+// 从 local.projectFiles 推断"启动命令 + 访问地址 + 端口"
+// 规则：看 package.json scripts.start、html 文件相对路径、app.listen(端口)、python -m http.server
+function detectRunInfo() {
+  const files = local.projectFiles || [];
+  const fileTypes = [...new Set(files.map((f) => (f.path || '').split('/').pop()).filter(Boolean))];
+  if (!files.length) {
+    return {
+      startCmd: '（学生还没在第 4 步生成项目文件）',
+      url: '（未启动）',
+      evidence: 'local.projectFiles 为空',
+      fileTypes: [],
+    };
+  }
+  const pkg = files.find((f) => /(^|\/)package\.json$/.test(f.path || ''));
+  let startCmd = '（未识别到启动命令）';
+  let url = '（未识别到访问地址）';
+  let port = null;
+  let evidence = [];
+
+  // 1) Node/Express 项目
+  if (pkg) {
+    try {
+      const pkgJson = JSON.parse(pkg.content || '{}');
+      const scripts = pkgJson.scripts || {};
+      const candidates = ['dev', 'start', 'serve', 'preview'];
+      for (const k of candidates) {
+        if (scripts[k]) { startCmd = `npm run ${k}（或 npm ${k === 'dev' ? 'run dev' : k}）`; evidence.push(`package.json scripts.${k}`); break; }
+      }
+    } catch (e) { /* ignore parse error */ }
+  }
+  // 2) 从代码里找 app.listen(端口)
+  const allCode = files
+    .filter((f) => /\.(js|ts|mjs|cjs)$/.test(f.path || ''))
+    .map((f) => f.content || '')
+    .join('\n');
+  const portMatch = allCode.match(/listen\s*\(\s*(?:process\.env\.PORT\s*\|\|\s*)?(\d{2,5})/);
+  if (portMatch) { port = Number(portMatch[1]); evidence.push(`app.listen(${port})`); }
+  // 3) 从环境变量/配置里找 PORT=
+  const envPort = allCode.match(/PORT\s*[=:]\s*(\d{2,5})/);
+  if (!port && envPort) { port = Number(envPort[1]); evidence.push(`PORT=${envPort[1]}`); }
+  // 4) 纯 HTML demo
+  const htmls = files.filter((f) => /\.html?$/i.test(f.path || ''));
+  if (!startCmd || startCmd.startsWith('（')) {
+    if (htmls.length) {
+      const hasBackend = files.some((f) => /(server|api|app)\.(js|ts|mjs|cjs)$/i.test(f.path || ''));
+      if (hasBackend) {
+        startCmd = 'npm start（后端启动后会托管 HTML）';
+        evidence.push('存在后端 js + html 静态文件');
+      } else {
+        startCmd = '用浏览器直接打开 HTML，或起一个静态服务（如 python -m http.server / npx serve）';
+        evidence.push('只有 HTML 静态文件');
+      }
+    }
+  }
+  // 5) Python 项目
+  const py = files.find((f) => /\.py$/.test(f.path || ''));
+  if (py && (!startCmd || startCmd.startsWith('（'))) {
+    startCmd = 'python app.py（或 flask run / uvicorn main:app）';
+    evidence.push('存在 .py 文件');
+    if (!port) {
+      const flaskPort = (py.content || '').match(/port\s*=\s*(\d{2,5})/);
+      if (flaskPort) { port = Number(flaskPort[1]); evidence.push(`port=${flaskPort[1]}`); }
+    }
+  }
+  // 6) url
+  if (port) url = `http://localhost:${port}`;
+  else if (htmls.length) {
+    const entry = htmls[0].path;
+    url = `file://.../${entry}（或起一个静态服务后用 http://localhost:端口/${entry}）`;
+  } else if (startCmd && !startCmd.startsWith('（')) {
+    url = '（启动后看终端输出）';
+  }
+  return {
+    startCmd,
+    url,
+    evidence: evidence.length ? evidence.join(' + ') : '未找到明确依据',
+    fileTypes,
+  };
 }
 
 function renderNode5(n) {
@@ -1919,10 +2001,11 @@ function renderNode5Phase(n) {
 // ─────────────────────────────────────────────────────────
 function renderNode5Link(n) {
   const body = $('n5-body');
+  const runInfo = detectRunInfo();
   body.innerHTML = `
     <div class="decision deploy-card">
       <div class="label">第 1 步 · 链接能发吗？</div>
-      <p class="q">第 4 步你已经把项目跑起来了，地址是 <code>http://localhost:3000</code>。<b>现在问题是：把这个地址发给目标用户/老师/同学，他能在自己电脑上打开吗？</b></p>
+      <p class="q">第 4 步你已经把项目跑起来了，启动方式：<code>${escapeHtml(runInfo.startCmd)}</code>，本地访问地址是 <code>${escapeHtml(runInfo.url)}</code>。<b>现在问题是：把这个地址发给目标用户/老师/同学，他能在自己电脑上打开吗？</b></p>
       <p class="deploy-hint">AI 部署导师会按你前面 1-4 步的<b>真实项目、目标用户、技术栈</b>出题。不是写死的失物招领题目。</p>
       <div id="deploy-link-area">${loadingHTML('AI 部署导师正在按你前面的项目出题…')}</div>
     </div>`;
@@ -2109,10 +2192,14 @@ function renderDeployCheckFeedback(n) {
 // ─────────────────────────────────────────────────────────
 function renderNode5Path(n) {
   const body = $('n5-body');
+  const runInfo = detectRunInfo();
+  const techStr = (local.codeTech && Object.keys(local.codeTech).length)
+    ? Object.values(local.codeTech).filter(Boolean).join(' + ')
+    : '（未选技术栈）';
   body.innerHTML = `
     <div class="decision deploy-card">
       <div class="label">第 3 步 · 怎么交付？</div>
-      <p class="q">根据这份项目现在的状态（已能本机运行，技术栈是 ${(local.codeTech && Object.keys(local.codeTech).length) ? Object.values(local.codeTech).filter(Boolean).join(' + ') : 'Node + 静态前端'}），<b>最合适的交付/部署方式</b>是什么？<span class="deploy-tag">单选 + 补充</span></p>
+      <p class="q">根据这份项目现在的状态（已能本机运行，技术栈是 <b>${escapeHtml(techStr)}</b>，启动方式：<code>${escapeHtml(runInfo.startCmd)}</code>，本地地址：<code>${escapeHtml(runInfo.url)}</code>），<b>最合适的交付/部署方式</b>是什么？<span class="deploy-tag">单选 + 补充</span></p>
       <p class="deploy-hint">学生选完选项后，请用一句话补充："我希望别人怎么访问这个项目？"</p>
       <div id="deploy-path-area">${loadingHTML('AI 部署导师正在出 4 种交付方式…')}</div>
     </div>`;

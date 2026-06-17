@@ -14,6 +14,34 @@ export function mockChat(role, history) {
   const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content || '';
   const text = String(lastUser);
 
+  // 部署上线 mock 通用工具：从历史第一条 user 消息里识别项目类型 / 项目名 / 启动命令 / 端口
+  // 让学生切到不同项目（Node/HTML/Python）看到不同的演示题，不写死
+  function inferProjectFromCtx(userText) {
+    const t = String(userText || '');
+    // 项目名：抓 "项目名：xxx" 或 "项目名:xxx"
+    const nameMatch = t.match(/项目名[：:]\s*([^\n]+)/);
+    const name = (nameMatch && nameMatch[1].trim()) || '当前项目';
+    // 目标用户：抓 "目标用户：xxx"
+    const audMatch = t.match(/目标用户[：:]\s*([^\n]+)/);
+    const audienceRaw = (audMatch && audMatch[1].trim()) || '老师或同学';
+    const audience = audienceRaw.replace(/[+、，,]/g, '或');
+    const audienceImmediate = audience.split('或')[0].trim() || audience;
+    // 启动方式：抓 "推断出的本地启动方式：xxx"
+    const startMatch = t.match(/推断出的本地启动方式[：:]\s*([^\n]+)/);
+    let startCmd = (startMatch && startMatch[1].trim()) || 'npm start';
+    if (startCmd.startsWith('（')) startCmd = 'npm start';
+    // 访问地址：抓 "推断出的本地访问地址：xxx"
+    const urlMatch = t.match(/推断出的本地访问地址[：:]\s*([^\n]+)/);
+    let url = (urlMatch && urlMatch[1].trim()) || 'http://localhost:3000';
+    if (url.startsWith('（')) url = 'http://localhost:3000';
+    // 项目类型推断
+    let type = 'node';
+    const tlc = t.toLowerCase();
+    if (/\.py\b|flask|fastapi|django|uvicorn|python/.test(tlc)) type = 'python';
+    else if (/纯\s*html|纯\s*静态|静态页|html\s*演示|file:\/\//.test(tlc) || /\.html\b/.test(tlc) && !/server|express|node/.test(tlc)) type = 'html';
+    return { type, name, audience, audienceImmediate, startCmd, url };
+  }
+
   // 节点 1【无尽拷问】演示模式：固定一组防坑细节问题，按已问次数循环
   if (role === 'ai_mentor_quiz') {
     const asked = history.filter((m) => m.role === 'assistant').length;
@@ -78,77 +106,186 @@ export function mockChat(role, history) {
   // ─────────────────────────────────────────────────────────
 
   // 阶段 1：链接能发吗（单选，4 选项）
+  // mock 模式也要按上下文动态出题：从 history 第一条 user 消息里识别项目类型
   if (role === 'deploy_link') {
     const asked = history.filter((m) => m.role === 'assistant').length;
-    const bank = [
-      {
-        feedback: '',
-        question:
-          '你刚把这个项目跑起来了，地址是 http://localhost:3000。如果把这个链接直接发给张老师（他在自己办公室的电脑上），他能打开吗？',
-        options: [
-          { id: 'A', label: '能，他和我用一样浏览器就能打开' },
-          { id: 'B', label: '能，因为项目已经在运行' },
-          { id: 'C', label: '不能，localhost 只是你自己的电脑，换台电脑就找不到这个服务' },
-          { id: 'D', label: '我把压缩包发给他，他解压就能访问同样地址' },
-        ],
-        dims: { deliver: 8, design: 2 },
-      },
-      {
-        feedback: '对，localhost / 127.0.0.1 只代表本机，换台电脑就找不到这个服务。',
-        question: '那同办公室的同事想看你这个项目，有没有办法让他在自己的电脑上也打开？',
-        options: [
-          { id: 'A', label: '没救，只能在他电脑再装一遍' },
-          { id: 'B', label: '改成 0.0.0.0 监听，告诉他你电脑在局域网的 IP' },
-          { id: 'C', label: '直接把这个地址发给他就行' },
-          { id: 'D', label: '装个手机模拟器就能访问' },
-        ],
-        dims: { deliver: 6, design: 2 },
-      },
-    ];
-    return bank[asked % bank.length];
+    const firstUser = (history.find((m) => m.role === 'user') || {}).content || '';
+    const ctx = inferProjectFromCtx(firstUser);
+    // 三套模板：Node + 端口 / 纯 HTML / Python Flask
+    const banks = {
+      node: [
+        {
+          feedback: '',
+          question: `你刚把这个项目（${ctx.name}）跑起来了，访问地址是 ${ctx.url}。如果把这个链接直接发给${ctx.audience}，他能在自己电脑上打开吗？`,
+          options: [
+            { id: 'A', label: `能，${ctx.audience}和我用一样浏览器就能打开` },
+            { id: 'B', label: '能，因为项目已经在运行' },
+            { id: 'C', label: '不能，localhost / 127.0.0.1 只代表本机，换台电脑就找不到这个服务' },
+            { id: 'D', label: '我把项目压缩包发给对方，他解压就能用同样的地址访问' },
+          ],
+          dims: { deliver: 8, design: 2 },
+        },
+        {
+          feedback: '对，localhost / 127.0.0.1 只代表本机，换台电脑就找不到这个服务。',
+          question: `那${ctx.audienceImmediate}想看你的项目，有没有办法让他在自己电脑上也打开？`,
+          options: [
+            { id: 'A', label: '没救，只能在他电脑再装一遍' },
+            { id: 'B', label: '把服务监听改成 0.0.0.0，告诉他你电脑在局域网的 IP' },
+            { id: 'C', label: '直接把这个地址发给他就行' },
+            { id: 'D', label: '装个手机模拟器就能访问' },
+          ],
+          dims: { deliver: 6, design: 2 },
+        },
+      ],
+      html: [
+        {
+          feedback: '',
+          question: `你刚把这份纯 HTML 演示稿（${ctx.name}）在本地打开了，文件路径是 ${ctx.url}。如果把这个 file:// 链接直接发给${ctx.audience}，他能在自己电脑上打开吗？`,
+          options: [
+            { id: 'A', label: `能，HTML 是通用文件，谁都能打开` },
+            { id: 'B', label: '能，因为我电脑已经存好了这个文件' },
+            { id: 'C', label: '不一定，file:// 路径只在我电脑上，换台电脑就找不到这个文件；要让他能打开，得起一个 HTTP 服务或部署到公网' },
+            { id: 'D', label: '把 HTML 文件内容截图发给他就行' },
+          ],
+          dims: { deliver: 8, design: 2 },
+        },
+        {
+          feedback: '对，file:// 路径只在你电脑上有效。要让对方能看，最简单是部署到静态托管（GitHub Pages / Vercel / Netlify）。',
+          question: '想让别人在浏览器里能直接打开你这个 HTML 演示稿，最省事的方式是？',
+          options: [
+            { id: 'A', label: '把 file:// 链接发给他，告诉他"按这个路径打开"' },
+            { id: 'B', label: '起一个本地 HTTP 服务（python -m http.server），告诉对方你的局域网 IP' },
+            { id: 'C', label: '把 HTML 上传到 Vercel / Netlify / GitHub Pages，得到一个 https://... 链接' },
+            { id: 'D', label: '录个视频发给他看' },
+          ],
+          dims: { deliver: 6, design: 4 },
+        },
+      ],
+      python: [
+        {
+          feedback: '',
+          question: `你刚把这份 Python 项目（${ctx.name}）跑起来了，访问地址是 ${ctx.url}。如果把这个链接直接发给${ctx.audience}，他能在自己电脑上打开吗？`,
+          options: [
+            { id: 'A', label: '能，浏览器都一样' },
+            { id: 'B', label: '能，项目已经在运行' },
+            { id: 'C', label: '不能，localhost / 127.0.0.1 只代表本机，对方电脑上没这个服务' },
+            { id: 'D', label: '我把 .py 文件发给他，他双击就能跑' },
+          ],
+          dims: { deliver: 8, design: 2 },
+        },
+        {
+          feedback: '对，Python 起的本地服务（Flask / FastAPI）默认也是绑 127.0.0.1，对方电脑上没有这个服务，连不上。',
+          question: '想让对方能访问你这个 Python 项目，最稳的方式是？',
+          options: [
+            { id: 'A', label: '让对方也装 Python、pip install、python app.py' },
+            { id: 'B', label: '改 host=0.0.0.0，告诉他你电脑在局域网的 IP' },
+            { id: 'C', label: '部署到云平台（Railway / Render / 阿里云），生成公网链接' },
+            { id: 'D', label: '把代码打包成 exe 发给他' },
+          ],
+          dims: { deliver: 6, design: 2 },
+        },
+      ],
+    };
+    return (banks[ctx.type] || banks.node)[asked % (banks[ctx.type] || banks.node).length];
   }
 
   // 阶段 2：上线缺什么（多选，混核心项 + 干扰项）
   if (role === 'deploy_check') {
     const asked = history.filter((m) => m.role === 'assistant').length;
-    const bank = [
-      {
+    const firstUser = (history.find((m) => m.role === 'user') || {}).content || '';
+    const ctx = inferProjectFromCtx(firstUser);
+    const bank = {
+      node: {
         feedback: '没问题，访问边界这事说清楚了。',
-        question: '这份项目（Node + Express + 前端静态页）从本机能跑走向别人能访问，**上线前最需要检查的工程项**是哪些？',
+        question: `这份项目（${ctx.name}）从本机能跑走向别人能访问，**上线前最需要检查的工程项**是哪些？`,
         options: [
-          { id: 'c1', label: '启动命令（npm start / node server/index.js）' },
-          { id: 'c2', label: '端口配置（默认 3000 是否被占用，是否改成 80）' },
-          { id: 'c3', label: '环境变量（数据库密码、密钥、API Key）是否抽离' },
+          { id: 'c1', label: `启动命令（${ctx.startCmd}）` },
+          { id: 'c2', label: `端口配置（当前 ${ctx.url}，生产环境是否要改 80/443）` },
+          { id: 'c3', label: '环境变量（数据库密码、密钥、API Key）是否抽离到 .env' },
           { id: 'c4', label: '前端接口地址是否写死 localhost' },
           { id: 'c5', label: '数据是否持久化（重启/换机器会不会丢）' },
-          { id: 'c6', label: 'README 写没写清楚怎么跑' },
+          { id: 'c6', label: 'README 写没写清楚怎么跑、怎么部署' },
           { id: 'c7', label: '按钮颜色是不是好看' },
-          { id: 'c8', label: '标题字够不够大' },
+          { id: 'c8', label: '代码缩进是不是 2 空格' },
         ],
         dims: { design: 4, qa: 4, deliver: 6 },
       },
-    ];
-    return bank[asked % bank.length];
+      html: {
+        feedback: '没问题，访问边界这事说清楚了。',
+        question: `这份纯 HTML 演示稿（${ctx.name}）要让别人也能在浏览器打开，**上线前最需要检查**的是哪些？`,
+        options: [
+          { id: 'c1', label: 'HTML 里的图片/JS/CSS 路径是不是相对路径（不能是 file:// 开头的绝对路径）' },
+          { id: 'c2', label: '是不是依赖了本机才有的文件（如用户头像、配置）' },
+          { id: 'c3', label: '是不是纯静态、无后端、无数据库' },
+          { id: 'c4', label: '上传到静态托管平台（Vercel / Netlify / GitHub Pages）能不能跑' },
+          { id: 'c5', label: '是否有用户输入但没法保存（演示 ≠ 能用）' },
+          { id: 'c6', label: 'README 写没写"打开方式 + 部署到哪"' },
+          { id: 'c7', label: '字体是不是够艺术' },
+          { id: 'c8', label: '动画是不是够流畅' },
+        ],
+        dims: { design: 4, qa: 4, deliver: 6 },
+      },
+      python: {
+        feedback: '没问题，访问边界这事说清楚了。',
+        question: `这份 Python 项目（${ctx.name}）要让别人也能用，**上线前最需要检查**的是哪些？`,
+        options: [
+          { id: 'c1', label: 'requirements.txt / pyproject.toml 写没写清楚依赖' },
+          { id: 'c2', label: '服务监听地址（127.0.0.1 vs 0.0.0.0）' },
+          { id: 'c3', label: '环境变量（数据库连接串、密钥）是否抽离' },
+          { id: 'c4', label: '数据库是否能在他人的环境初始化（schema 脚本）' },
+          { id: 'c5', label: '数据是否持久化（重启进程会丢吗）' },
+          { id: 'c6', label: 'README 写没写"如何 pip install + 启动"' },
+          { id: 'c7', label: '函数名是不是驼峰' },
+          { id: 'c8', label: 'print 调试日志是不是删干净' },
+        ],
+        dims: { design: 4, qa: 4, deliver: 6 },
+      },
+    };
+    const item = (bank[ctx.type] || bank.node);
+    return asked === 0 ? item : { feedback: item.feedback, question: '（mock 数据只演示一轮）', options: [], dims: { deliver: 0 } };
   }
 
   // 阶段 3：怎么交付（单选 + 4 个标准选项）
   if (role === 'deploy_path') {
     const asked = history.filter((m) => m.role === 'assistant').length;
-    const bank = [
-      {
+    const firstUser = (history.find((m) => m.role === 'user') || {}).content || '';
+    const ctx = inferProjectFromCtx(firstUser);
+    const bank = {
+      node: {
         feedback: '',
-        question:
-          '这份项目现在还只是本机能跑的状态，下周要交给张老师试用。他想在自己电脑上体验完整流程。**最合适的交付/部署方式**是什么？',
+        question: `这份项目（${ctx.name}）现在还只是本机能跑的状态，${ctx.audience}想自己体验完整流程。**最合适的交付/部署方式**是什么？`,
         options: [
-          { id: 'A', label: '把 http://localhost:3000 这个链接直接发给他' },
-          { id: 'B', label: '发项目压缩包 + README，让他自己 npm install / npm start 跑起来' },
-          { id: 'C', label: '部署到公网（Vercel/服务器），发给他一个能直接打开的网址' },
+          { id: 'A', label: `把 ${ctx.url} 这个链接直接发给对方` },
+          { id: 'B', label: `发项目压缩包 + README，让对方自己 ${ctx.startCmd} 跑起来` },
+          { id: 'C', label: '部署到公网（Vercel / Railway / 阿里云），发一个能直接打开的网址' },
           { id: 'D', label: '发截图 + 录屏演示稿' },
         ],
         dims: { deliver: 8, design: 4 },
       },
-    ];
-    return bank[asked % bank.length];
+      html: {
+        feedback: '',
+        question: `这份纯 HTML 演示稿（${ctx.name}）现在还只是 file:// 路径在你自己电脑上能打开。${ctx.audience}想自己在浏览器看，**最合适的交付方式**是什么？`,
+        options: [
+          { id: 'A', label: '把 file:// 路径发给他' },
+          { id: 'B', label: '把 HTML 文件压缩包发给他，让他双击打开' },
+          { id: 'C', label: '部署到静态托管（Vercel / Netlify / GitHub Pages），发一个 https:// 链接' },
+          { id: 'D', label: '发截图 / 录屏演示稿' },
+        ],
+        dims: { deliver: 8, design: 4 },
+      },
+      python: {
+        feedback: '',
+        question: `这份 Python 项目（${ctx.name}）现在还只是本机能跑，${ctx.audience}想自己体验。**最合适的交付方式**是什么？`,
+        options: [
+          { id: 'A', label: `把 ${ctx.url} 这个链接发给他` },
+          { id: 'B', label: '把代码 + requirements.txt 发给他，让他自己 pip install + python app.py' },
+          { id: 'C', label: '部署到云平台（Railway / Render / 阿里云），发公网链接' },
+          { id: 'D', label: '发截图 + 录屏演示稿' },
+        ],
+        dims: { deliver: 8, design: 4 },
+      },
+    };
+    return (bank[ctx.type] || bank.node)[asked % (bank[ctx.type] || bank.node).length];
   }
 
   if (role === 'client_acceptance') {
