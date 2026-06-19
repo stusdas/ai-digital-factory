@@ -76,6 +76,8 @@ function headHTML(n) {
 }
 
 function learnZoneHTML(nodeId) {
+  const syllabus = learningSyllabus(nodeId);
+  if (syllabus) return syllabusHTML(nodeId);
   // 有课程目录的工位（如需求分析）：渲染"像课本一样分章节"的目录。
   if (SYLLABUS[nodeId]) return syllabusHTML(nodeId);
   // 其余工位：保留轻量"知识清单"卡片。
@@ -93,8 +95,69 @@ function learnZoneHTML(nodeId) {
 }
 
 // ---- 课程目录：速通版 / 详细版（像课本一样分章节）----
+const GENERATED_SYLLABUS = {};
+const SYLLABUS_META = {
+  2: { discipline: 'MVP 规划', en: 'MVP Planning' },
+  3: { discipline: '架构设计', en: 'Architecture Design' },
+  4: { discipline: '编码实现', en: 'Coding Implementation' },
+  5: { discipline: '部署上线', en: 'Deployment' },
+  6: { discipline: '客户验收', en: 'Acceptance' },
+};
+
+function plainText(html) {
+  return String(html || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function learningSyllabus(nodeId) {
+  if (SYLLABUS[nodeId]) return SYLLABUS[nodeId];
+  const cards = LEARN[nodeId] || [];
+  if (!cards.length) return null;
+  if (GENERATED_SYLLABUS[nodeId]) return GENERATED_SYLLABUS[nodeId];
+
+  const node = NODES[nodeId - 1];
+  const meta = SYLLABUS_META[nodeId] || { discipline: node?.title || '岗位知识', en: 'Role Knowledge' };
+  const fastSections = cards.map((c, i) => ({
+    id: `n${nodeId}-fast-${i + 1}`,
+    title: plainText(c.title),
+  }));
+  const fullChapters = cards.map((c, i) => ({
+    n: i + 1,
+    title: plainText(c.title),
+    sections: [
+      { id: `n${nodeId}-full-${i + 1}-why`, title: '为什么要学' },
+      { id: `n${nodeId}-full-${i + 1}-core`, title: '核心概念' },
+      { id: `n${nodeId}-full-${i + 1}-practice`, title: `项目中怎么用` },
+    ],
+  }));
+
+  GENERATED_SYLLABUS[nodeId] = {
+    discipline: meta.discipline,
+    en: meta.en,
+    intro: `${node?.title || '本工位'}的岗位知识可以先速通，也可以按完整体系展开学。你想学多深，自己定。`,
+    tracks: {
+      fast: {
+        key: 'fast',
+        label: '速通版',
+        meta: `${fastSections.length} 节 · 够你完成本工位`,
+        pitch: '先抓住本工位必须用到的判断方法，够你马上回到项目里继续推进。',
+        chapters: [
+          { n: 1, title: `${meta.discipline}速通`, sections: fastSections },
+        ],
+      },
+      full: {
+        key: 'full',
+        label: '详细版',
+        meta: `${fullChapters.length} 章 · 岗位完整知识体系`,
+        pitch: '按岗位能力拆成完整学习路径，适合课后系统补齐方法、概念和项目应用。',
+        chapters: fullChapters,
+      },
+    },
+  };
+  return GENERATED_SYLLABUS[nodeId];
+}
+
 function syllabusHTML(nodeId) {
-  const sy = SYLLABUS[nodeId];
+  const sy = learningSyllabus(nodeId);
   const tracks = [sy.tracks.fast, sy.tracks.full];
   const chaptersFor = (t) => `
     <div class="syl-chapters" data-track="${t.key}"${t.key === 'fast' ? '' : ' hidden'}>
@@ -188,7 +251,7 @@ function wireLearn(root, nodeId) {
 
 // ---- 章节学习页（独立页面，正文暂留空：内容建设中）----
 function openLesson(nodeId, trackKey, chN, sid) {
-  const sy = SYLLABUS[nodeId];
+  const sy = learningSyllabus(nodeId);
   const track = sy.tracks[trackKey];
   const chapter = track.chapters.find((c) => c.n === chN);
   const section = chapter?.sections.find((s) => s.id === sid);
