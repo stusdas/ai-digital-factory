@@ -377,11 +377,11 @@ body{margin:0;background:var(--bg)}
   padding:7px 10px;font-family:var(--sans);font-size:12px;font-weight:600;cursor:pointer;transition:.12s}
 .n2-levels button:hover{border-color:var(--brand);background:var(--brand-soft)}
 .n2-levels button.on{border-color:var(--brand);background:var(--brand);color:#fff}
-.floating-stepper{position:fixed;top:148px;left:0;z-index:35;width:210px}
-.floating-stepper .n2-stepper{flex-direction:column;align-items:flex-start;gap:7px;margin:0;padding:22px 18px;
+.floating-stepper{position:fixed;top:148px;left:0;z-index:35;width:163px}
+.floating-stepper .n2-stepper{overflow-x: visible;flex-direction:column;align-items:flex-start;gap:7px;margin:0;padding:22px 18px;
   min-height:276px;justify-content:center;border-radius:8px}
-.floating-stepper .n2-step{font-size:15px;gap:10px}
-.floating-stepper .n2-dot{width:32px;height:32px;font-size:12px}
+.floating-stepper .n2-step{font-size:14px;gap:10px}
+.floating-stepper .n2-dot{width:28px;height:28px;font-size:12px}
 .floating-stepper .n2-arrow{transform:rotate(90deg);margin-left:11px;line-height:1;font-size:17px}
 .taskbook-confirm{border-color:var(--ai-edge)}
 .taskbook-confirm .tb-intro{font-size:13.5px;color:var(--body);line-height:1.75;margin:0 0 16px;max-width:72ch}

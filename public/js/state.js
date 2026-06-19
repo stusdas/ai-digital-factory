@@ -26,5 +26,6 @@ export function contextSoFar() {
   if (a.userStories) parts.push('【用户故事/功能清单】\n' + a.userStories);
   if (a.erDiagram) parts.push('【数据结构与接口】\n' + a.erDiagram);
   if (a.code) parts.push('【核心代码】\n' + a.code);
+  if (a.deployReport) parts.push('【部署上线报告】\n' + a.deployReport);
   return parts.join('\n\n');
 }

@@ -2,22 +2,22 @@
 //  nodes.js —— 6 个工位的交互
 //  节点 1：与 AI 客户对话挖需求 → 生成需求文档
 //  节点 2~5：AI 生成成果物 + 一道判断题（AI 评估学生的判断）
-//  节点 6：AI 客户验收 → 生成能力画像
-//  贯穿始终：学生每一步的真实行为 → 喂给能力画像。
+//  节点 6：AI 客户验收 → 实训评价画像
+//  贯穿始终：学生每一步的真实行为 → 喂给岗位能力画像。
 // ===========================================================================
 
 import { state, logBehavior, contextSoFar } from './state.js';
 import { NODES, REQ_SLOTS, LEARN, SYLLABUS, cnNum } from './data.js';
 import { api } from './api.js';
 import { renderMarkdown, enhance } from './markdown.js';
-import { award, openPortrait, setAIPortrait } from './portrait.js';
+import { award, openPortrait } from './portrait.js';
 
 const $ = (id) => document.getElementById(id);
 const content = () => $('node-content');
 const floatingUI = () => $('node-floating-ui');
 
 // 每个工位关联的"主能力维度"（用于学习探究的小额加分）
-const NODE_DIM = { 1: 'req', 2: 'design', 3: 'design', 4: 'ai', 5: 'qa', 6: 'deliver' };
+const NODE_DIM = { 1: 'req', 2: 'design', 3: 'design', 4: 'ai', 5: 'deliver', 6: 'deliver' };
 
 let local = {}; // 当前工位的临时状态，每次进入工位时重置
 
@@ -245,7 +245,7 @@ function showCompletion(n, afterEl) {
   div.innerHTML = `<div class="info">✓ 工位 0${n.id}《${n.title}》完成</div>
     <div>
       <button class="ghost back-flow" style="background:none;border:1px solid var(--line-2);color:var(--ink-2);margin-right:8px;padding:11px 18px;border-radius:2px;cursor:pointer">返回流水线</button>
-      ${n.id < 6 ? `<button class="next-node">进入下一工位 →</button>` : `<button class="next-node">查看能力画像 →</button>`}
+      ${n.id < 6 ? `<button class="next-node">进入下一工位 →</button>` : `<button class="next-node">查看实训评价画像 →</button>`}
     </div>`;
   afterEl.appendChild(div);
   div.querySelector('.back-flow').addEventListener('click', goHome);
@@ -314,24 +314,24 @@ function renderNode1(n) {
   content().innerHTML = `
     ${headHTML(n)}
 
-    <p class="brief-lite">客户张老师想做这个小程序，可他自己说不清到底要啥。<b>这一步，你想怎么开始？</b><span class="brief-mini">（选错也能随时换）</span></p>
+    <p class="brief-lite">本工位模拟真实客户访谈：张老师想做这个小程序，但他说不清到底要啥。<b>这一步，你想怎么进入仿真？</b><span class="brief-mini">（选错也能随时换）</span></p>
 
     <div class="split-paths" id="acts">
       <button class="path-card path-do" data-m="ask">
         <div class="pc-content">
-          <span class="pc-tag">✦ 实操演练</span>
-          <span class="pc-title">直接开始做项目</span>
-          <span class="pc-desc">进入工作场景，通过与 AI 客户沟通，直接完成需求分析任务。</span>
+          <span class="pc-tag">✦ 仿真实训</span>
+          <span class="pc-title">进入仿真工位</span>
+          <span class="pc-desc">进入客户访谈场景，通过与 AI 客户沟通，完成需求澄清任务。</span>
         </div>
         <div class="pc-action">进入工位 →</div>
       </button>
       <button class="path-card path-learn" data-m="learn">
         <div class="pc-content">
-          <span class="pc-tag">理论储备</span>
-          <span class="pc-title">系统学习理论</span>
-          <span class="pc-desc">我还不太懂，先像看课本一样，系统学习一下《需求分析》的知识体系。</span>
+          <span class="pc-tag">岗位知识补给</span>
+          <span class="pc-title">补一补岗位知识</span>
+          <span class="pc-desc">我还不太懂，先补一下需求澄清岗位需要用到的知识体系。</span>
         </div>
-        <div class="pc-action">查看目录 →</div>
+        <div class="pc-action">查看知识 →</div>
       </button>
     </div>
     <div id="path"></div>`;
@@ -720,13 +720,13 @@ function pathLearn() {
 const NODE_STEPS = {
   3: [
     { k: 1, label: '读任务书' },
-    { k: 2, label: '画结构' },
+    { k: 2, label: '架构设计' },
     { k: 3, label: '找漏洞' },
   ],
   4: [
     { k: 1, label: '看演示版' },
     { k: 2, label: '定技术栈' },
-    { k: 3, label: '出项目代码' },
+    { k: 3, label: '编码实现' },
     { k: 4, label: '定位修改' },
   ],
   5: [
@@ -738,7 +738,7 @@ const NODE_STEPS = {
   6: [
     { k: 1, label: '客户验收' },
     { k: 2, label: '回应修改' },
-    { k: 3, label: '能力画像' },
+    { k: 3, label: '完成验收' },
   ],
 };
 
@@ -764,19 +764,19 @@ function entryCardsHTML(nodeId, desc, learnName) {
   return `<div class="split-paths" id="node-acts">
     <button class="path-card path-do" data-m="do">
       <div class="pc-content">
-        <span class="pc-tag">✓ 实操演练</span>
-        <span class="pc-title">直接开始做项目</span>
+        <span class="pc-tag">✓ 仿真实训</span>
+        <span class="pc-title">进入仿真工位</span>
         <span class="pc-desc">${desc}</span>
       </div>
       <div class="pc-action">进入工位 →</div>
     </button>
     <button class="path-card path-learn" data-m="learn">
       <div class="pc-content">
-        <span class="pc-tag">理论储备</span>
-        <span class="pc-title">系统学习理论</span>
-        <span class="pc-desc">我还不太懂，先像看课本一样，系统学习一下《${learnName}》的知识体系。</span>
+        <span class="pc-tag">岗位知识补给</span>
+        <span class="pc-title">补一补岗位知识</span>
+        <span class="pc-desc">我还不太懂，先补一下《${learnName}》相关岗位知识，再进入仿真。</span>
       </div>
-      <div class="pc-action">查看目录 →</div>
+      <div class="pc-action">查看知识 →</div>
     </button>
   </div>
   <div id="node-shell-${nodeId}"></div>`;
@@ -1135,6 +1135,9 @@ async function doGenerateCodeProject(n, shell) {
   try {
     const data = await api.buildProject(projectPayload());
     local.projectFiles = data.files || [];
+    state.artifacts.projectFiles = local.projectFiles;
+    state.artifacts.projectTech = local.codeTech || {};
+    state.artifacts.projectGoal = local.codeGoal || '';
     state.artifacts[n.gen] = data.artifact;
     logBehavior('出代码：完成技术选型后，让 AI 生成第一版完整项目代码');
     out.innerHTML = artifactHTML(n.title, renderMarkdown(data.artifact));
@@ -1164,8 +1167,12 @@ function projectPayload() {
     erDiagram: state.artifacts.erDiagram || '',
     context: codeProjectContextText(),
     code: state.artifacts.code || '',
-    files: local.projectFiles || [],
+    files: currentProjectFiles(),
   };
+}
+
+function currentProjectFiles() {
+  return local.projectFiles || state.artifacts.projectFiles || [];
 }
 
 function mountProjectActions(parent) {
@@ -1213,6 +1220,7 @@ function mountProjectActions(parent) {
     out.innerHTML = loadingHTML('正在把项目写入本地目录并启动服务...');
     try {
       const data = await api.runProject(projectPayload());
+      state.artifacts.projectRunUrl = data.url;
       out.innerHTML = `
         <div class="run-result">
           <b>项目已在本地运行：</b>
@@ -1526,19 +1534,19 @@ function renderNode2(n) {
     <div class="split-paths" id="n2-acts">
       <button class="path-card path-do" data-m="do">
         <div class="pc-content">
-          <span class="pc-tag">✓ 实操演练</span>
-          <span class="pc-title">直接开始做项目</span>
+          <span class="pc-tag">✓ 仿真实训</span>
+          <span class="pc-title">进入仿真工位</span>
           <span class="pc-desc">进入产品规划场景，在 AI 产品经理协助下，把需求文档转成第一版 MVP 任务书。</span>
         </div>
         <div class="pc-action">进入工位 →</div>
       </button>
       <button class="path-card path-learn" data-m="learn">
         <div class="pc-content">
-          <span class="pc-tag">理论储备</span>
-          <span class="pc-title">系统学习理论</span>
-          <span class="pc-desc">我还不太懂，先像看课本一样，系统学习一下《任务拆解》的知识体系。</span>
+          <span class="pc-tag">岗位知识补给</span>
+          <span class="pc-title">补一补岗位知识</span>
+          <span class="pc-desc">我还不太懂，先补一下 MVP 规划岗位需要用到的知识体系。</span>
         </div>
-        <div class="pc-action">查看目录 →</div>
+        <div class="pc-action">查看知识 →</div>
       </button>
     </div>
     <div id="n2-shell"></div>`;
@@ -1854,18 +1862,19 @@ function setDeployStepper(phase) {
 // 拼接"项目上下文"：给阶段 1 / 2 / 3 的 AI 出题用
 // 这里要带上：项目名、目标用户、技术栈、第 4 步生成的本地地址、需求/任务书/ER 摘要
 function deployContext() {
-  const tech = local.codeTech || {};
+  const tech = local.codeTech || state.artifacts.projectTech || {};
   const techLines = Object.keys(tech).length
     ? Object.entries(tech).map(([k, v]) => `- ${k}: ${v}`).join('\n')
     : '（学生没明确选技术栈，按"AI 定"默认：Node + Express + 静态前端）';
   const runInfo = detectRunInfo();
+  const projectFiles = currentProjectFiles();
   return [
     contextSoFar() || '（暂无前置工位成果摘要）',
     '',
     '【项目本地运行信息（从第 4 步实际产物推断，不写死）】',
     `项目名：${(NODES[0] && NODES[0].title) || '当前项目'}`,
     `技术栈：\n${techLines}`,
-    `第 4 步已生成的产物：${local.projectFiles && local.projectFiles.length ? local.projectFiles.length + ' 个项目文件（含 ' + runInfo.fileTypes.join(' / ') + '）' : '暂无'}`,
+    `第 4 步已生成的产物：${projectFiles.length ? projectFiles.length + ' 个项目文件（含 ' + runInfo.fileTypes.join(' / ') + '）' : '暂无'}`,
     `推断出的本地启动方式：${runInfo.startCmd}`,
     `推断出的本地访问地址：${runInfo.url}`,
     `推断依据：${runInfo.evidence}`,
@@ -1878,13 +1887,13 @@ function deployContext() {
 // 从 local.projectFiles 推断"启动命令 + 访问地址 + 端口"
 // 规则：看 package.json scripts.start、html 文件相对路径、app.listen(端口)、python -m http.server
 function detectRunInfo() {
-  const files = local.projectFiles || [];
+  const files = currentProjectFiles();
   const fileTypes = [...new Set(files.map((f) => (f.path || '').split('/').pop()).filter(Boolean))];
   if (!files.length) {
     return {
       startCmd: '（学生还没在第 4 步生成项目文件）',
       url: '（未启动）',
-      evidence: 'local.projectFiles 为空',
+      evidence: 'projectFiles 为空',
       fileTypes: [],
     };
   }
@@ -1946,6 +1955,10 @@ function detectRunInfo() {
     url = `file://.../${entry}（或起一个静态服务后用 http://localhost:端口/${entry}）`;
   } else if (startCmd && !startCmd.startsWith('（')) {
     url = '（启动后看终端输出）';
+  }
+  if (state.artifacts.projectRunUrl) {
+    url = state.artifacts.projectRunUrl;
+    evidence.push('第 4 步一键本地运行返回的真实地址');
   }
   return {
     startCmd,
@@ -2015,11 +2028,11 @@ function renderNode5Link(n) {
     local.deploy.linkQuestion = q.question;
     local.deploy.linkOptions = q.options;
     local.deploy.linkHistory.push({ role: 'assistant', content: JSON.stringify(q) });
-    renderDeployLinkQuiz(body);
+    renderDeployLinkQuiz(n, body);
   }).catch((e) => { $('deploy-link-area').innerHTML = errHTML(e.message); });
 }
 
-function renderDeployLinkQuiz(body) {
+function renderDeployLinkQuiz(n, body) {
   const area = $('deploy-link-area');
   const opts = local.deploy.linkOptions || [];
   area.innerHTML = `
@@ -2368,14 +2381,14 @@ async function fetchDeployQuiz(n, role, extraHistory) {
 }
 
 // ===========================================================================
-//  节点 6：客户验收 + 能力画像
+//  节点 6：客户验收
 // ===========================================================================
 function renderNode6(n) {
   local = { history: [], started: false, replied: 0, mode: null };
   content().innerHTML = `
     ${headHTML(n)}
-    <p class="brief-lite">最后一步不是“写完就算”，而是要让客户验收、回应修改意见，并生成你的能力画像。<b>你想怎么开始？</b><span class="brief-mini">（选错也能随时换）</span></p>
-    ${entryCardsHTML(6, '进入客户验收场景，听取客户意见、给出修改回应，最后生成能力画像。', '交付验收')}`;
+    <p class="brief-lite">本工位模拟客户验收场景。最后一步不是“写完就算”，而是要让客户验收、认真回应修改意见。实训评价画像统一在底部入口生成。<b>你想怎么开始？</b><span class="brief-mini">（选错也能随时换）</span></p>
+    ${entryCardsHTML(6, '进入客户验收场景，听取客户意见、给出修改回应，完成交付闭环。', '交付验收')}`;
 
   content().querySelectorAll('#node-acts .path-card').forEach((b) => {
     b.addEventListener('click', () => chooseN6(n, b.dataset.m));
@@ -2420,14 +2433,14 @@ function renderNode6Work(n, shell) {
       <div class="hint">站在交付角度想：客户的担忧合理吗？怎么改最稳妥？</div>
     </div>
     <div class="complete">
-      <div class="info">回应客户的验收意见后，可生成你的能力画像</div>
-      <button class="gen-btn" id="gen-portrait" disabled>▶ 完成验收 · 生成能力画像</button>
+      <div class="info">回应客户的验收意见后，本工位完成；实训评价画像请从底部入口生成</div>
+      <button class="gen-btn" id="open-portrait-after-acceptance" disabled>查看实训评价画像入口</button>
     </div>
-    <div id="portrait-out"></div>`;
+    <div id="acceptance-out"></div>`;
 
   $('chat-send').addEventListener('click', sendN6);
   $('chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendN6(); });
-  $('gen-portrait').addEventListener('click', genPortrait);
+  $('open-portrait-after-acceptance').addEventListener('click', openPortrait);
 
   kickoffChat('client_acceptance',
     '（软件已经按需求做完了，我来找你验收。请你作为张老师，看着成品给出整体感受和 1~2 条具体的验收意见。）');
@@ -2453,7 +2466,7 @@ async function sendN6() {
     award(data.dims, data.quality === 'good' ? '认真回应验收意见' : '回应了验收意见', data.quality === 'offtopic');
     if (data.quality === 'good') logBehavior('验收阶段，针对客户意见给出了靠谱的修改方案');
     local.replied++;
-    if (local.replied >= 1) $('gen-portrait').disabled = false;
+    if (local.replied >= 1) completeN6Acceptance();
   } catch (e) {
     thinking?.remove();
     addMsg('ai', '系统', '出错了：' + e.message);
@@ -2462,29 +2475,19 @@ async function sendN6() {
   }
 }
 
-async function genPortrait() {
-  const btn = $('gen-portrait');
-  setNodeStepper(6, 3);
-  btn.disabled = true;
-  const out = $('portrait-out');
-  out.innerHTML = loadingHTML('AI 正在根据你这一路的真实行为，生成能力画像…');
-  try {
-    const data = await api.portrait(state.scores, state.behaviorLog);
-    setAIPortrait(data);
-    out.innerHTML = artifactHTML('能力画像 · 验收报告', renderMarkdown(
-      `## 客户验收：通过 ✅\n\n${data.summary}\n\n` +
-      `### 👍 你的优势\n${(data.strengths || []).map((s) => '- ' + s).join('\n')}\n\n` +
-      `### 🔧 待提升\n${(data.weaknesses || []).map((s) => '- ' + s).join('\n')}\n\n` +
-      `### 🧭 下一步建议\n${data.advice || ''}`,
-    ));
-    await enhance(out);
-    logBehavior('完成客户验收，交付全流程走通');
-    award({ deliver: 8 }, '完成交付', false);
-    finishNode(6);
-    showCompletion(NODES[5], out);
-    openPortrait();
-  } catch (e) {
-    out.innerHTML = errHTML(e.message);
-    btn.disabled = false;
+function completeN6Acceptance() {
+  const btn = $('open-portrait-after-acceptance');
+  if (local.acceptanceCompleted) {
+    if (btn) btn.disabled = false;
+    return;
   }
+  setNodeStepper(6, 3);
+  local.acceptanceCompleted = true;
+  state.artifacts.acceptanceReady = true;
+  logBehavior('完成客户验收，交付全流程走通');
+  award({ deliver: 8 }, '完成交付', false);
+  finishNode(6);
+  if (btn) btn.disabled = false;
+  const out = $('acceptance-out');
+  if (out) showCompletion(NODES[5], out);
 }

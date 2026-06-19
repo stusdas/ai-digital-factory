@@ -7,7 +7,7 @@ import { NODES, cnNum } from './data.js';
 import { state } from './state.js';
 import { api } from './api.js';
 import { openNode, goHome, closeLesson } from './nodes.js';
-import { togglePortrait, updatePortrait } from './portrait.js';
+import { bindPortraitGeneration, togglePortrait, updatePortrait } from './portrait.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -91,6 +91,7 @@ function bind() {
 // --- 启动 ---
 initLibs();
 bind();
+bindPortraitGeneration();
 renderFlow();
 updatePortrait();
 checkHealth();

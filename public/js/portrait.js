@@ -1,10 +1,11 @@
 // ===========================================================================
-//  portrait.js —— 能力画像：行为驱动打分 + 雷达图 + 浮动得分提示
+//  portrait.js —— 实训评价画像：行为驱动打分 + 雷达图 + 浮动得分提示
 //  核心思想：分数来自学生每一步的"真实决策行为"，不是测验。
 // ===========================================================================
 
 import { state } from './state.js';
 import { DIMS } from './data.js';
+import { api } from './api.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,10 +56,11 @@ export function updatePortrait() {
     if (adv && any) {
       const sorted = DIMS.map((d) => ({ ...d, v: state.scores[d.k] })).sort((a, b) => a.v - b.v);
       const weak = sorted[0], strong = sorted[sorted.length - 1];
-      adv.innerHTML = `基于你的真实决策行为：<b>${strong.name}</b> 比较突出（${strong.v}），<b>${weak.name}</b> 还可以再加强（${weak.v}）。走完第 6 步会生成完整的 AI 能力画像。`;
+      adv.innerHTML = `基于你在仿真工位中的真实决策行为：<b>${strong.name}</b> 比较突出（${strong.v}），<b>${weak.name}</b> 还可以再加强（${weak.v}）。走完第 6 步会生成完整的岗位能力画像。`;
     }
   }
   drawRadar();
+  updatePortraitAction();
 }
 
 // 节点 6 完成后，写入 AI 生成的个性化画像
@@ -73,10 +75,62 @@ export function setAIPortrait(p) {
     (p.advice ? `<h5>🧭 下一步建议</h5><p>${p.advice}</p>` : '');
 }
 
+export function bindPortraitGeneration() {
+  const btn = $('generate-portrait');
+  if (!btn) return;
+  btn.addEventListener('click', generateAIPortrait);
+  updatePortraitAction();
+}
+
+function updatePortraitAction() {
+  const btn = $('generate-portrait');
+  const status = $('portrait-status');
+  if (!btn) return;
+  if (state.aiPortrait) {
+    btn.textContent = '重新生成实训评价画像';
+    btn.disabled = false;
+    if (status) status.textContent = '已根据当前行为记录生成，可在继续实训后重新生成。';
+    return;
+  }
+  btn.textContent = '完成验收 · 生成实训评价画像';
+  btn.disabled = false;
+  if (status) {
+    status.textContent = state.completed.has(6)
+      ? '已完成客户验收，可以生成最终画像。'
+      : '建议完成第 6 步客户验收后再生成，画像会更完整。';
+  }
+}
+
+async function generateAIPortrait() {
+  const btn = $('generate-portrait');
+  const status = $('portrait-status');
+  if (!btn) return;
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = 'AI 正在生成画像...';
+  if (status) status.textContent = '正在汇总你的每一步选择、提问、取舍、验收回应...';
+  try {
+    const data = await api.portrait(state.scores, state.behaviorLog);
+    setAIPortrait(data);
+    if (status) status.textContent = state.completed.has(6)
+      ? '实训评价画像已生成：它基于完整流程和客户验收行为。'
+      : '实训评价画像已生成：后续完成第 6 步后可以重新生成更完整版本。';
+  } catch (e) {
+    if (status) status.textContent = '生成失败：' + e.message;
+    btn.textContent = oldText;
+  } finally {
+    btn.disabled = false;
+    if (state.aiPortrait) btn.textContent = '重新生成实训评价画像';
+  }
+}
+
 export function togglePortrait() {
   const p = $('portrait-panel');
   p.hidden = !p.hidden;
-  if (!p.hidden) updatePortrait();
+  if (!p.hidden) {
+    updatePortrait();
+    updatePortraitAction();
+  }
 }
 
 export function openPortrait() {

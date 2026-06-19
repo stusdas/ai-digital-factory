@@ -19,11 +19,11 @@
   <!-- ====== 开场欢迎页（点击任意处进入）====== -->
   <div id="splash">
     <div class="splash-inner">
-      <div class="splash-eyebrow">AI 时代软件工程人才培养 · 虚拟仿真实训</div>
-      <h1 class="splash-title">AI 时代的软件工程师</h1>
-      <p class="splash-def">指挥 <b>AI</b> 完成软件交付的人。</p>
-      <p class="splash-sub">你，不必从零写完所有代码。</p>
-      <button class="splash-enter" id="splash-enter">进入数字工厂 →</button>
+      <!-- <div class="splash-eyebrow">数字仿真作品 · AI 软件工程岗位实训</div> -->
+      <h1 class="splash-title">AI时代软件工程岗位虚拟仿真实训系统</h1>
+      <p class="splash-def">在虚拟项目岗位中，指挥 <b>AI</b> 完成软件交付。</p>
+      <!-- <p class="splash-sub">每一步都有角色、任务、反馈和成果物。</p> -->
+      <button class="splash-enter" id="splash-enter">进入仿真实训 →</button>
       <div class="splash-hint">点击任意处进入</div>
     </div>
   </div>
@@ -48,7 +48,7 @@
     <header class="topbar">
       <div class="brand">
         <span class="logo yuwei" aria-hidden="true"></span>
-        <span class="brand-name">AI 时代软件工程人才培养 · 虚拟仿真实训</span>
+        <span class="brand-name">AI 软件工程岗位虚拟仿真实训系统</span>
       </div>
       <div class="player">
         <span id="mode-badge" class="mode-badge"></span>
@@ -61,16 +61,18 @@
       <div class="hero">
         <span class="hero-mark" aria-hidden="true"></span>
         <div class="hero-inner">
-          <div class="hero-kicker"><span class="yuwei"></span>卷一 · AI 时代软件工程人才培养</div>
-          <h1>培养你成为<br>能驾驭 <span class="hl-ai">AI</span> 完成软件交付的工程师</h1>
+         
+          <h1>在虚拟岗位中<br>训练驾驭 <span class="hl-ai">AI</span> 完成软件交付</h1>
           <div class="hero-rule" aria-hidden="true"><span class="yuwei"></span></div>
-          <p class="tagline">AI 把活快速跑通 · 流程保证工程规范 · 每一步想学就能深学</p>
-          <button class="cta" id="start-btn">开始实训 · 校园失物招领系统 <span class="cta-arrow">❯</span></button>
+          <p class="tagline">六个仿真工位连续推进</p>
+          <button class="cta" id="start-btn">进入仿真实训 · 校园失物招领系统 <span class="cta-arrow">❯</span></button>
         </div>
       </div>
 
+
+
       <div class="flow">
-        <div class="flow-head">AI 时代，做一个软件分这 6 步 —— 每一步都能当场看到成果，也能深入去学</div>
+        <div class="flow-head">一个软件项目，被拆成 6 个连续仿真工位 —— 每一步都有 AI 角色、真实任务、阶段成果和过程评价</div>
         <div class="flow-grid" id="flow-grid"></div>
       </div>
     </section>
@@ -91,17 +93,21 @@
     <!-- ====== 能力画像底栏 ====== -->
     <footer class="dock">
       <button class="dock-toggle" id="dock-toggle">
-        <span>📊 能力画像</span>
+        <span>📊 实训评价画像</span>
         <span id="portrait-hint" class="dock-hint">完成第 1 步后生成</span>
       </button>
       <div id="portrait-panel" class="portrait-panel" hidden>
         <div class="portrait-grid">
           <canvas id="radar" width="300" height="300"></canvas>
           <div class="portrait-text">
-            <h3>软件工程能力画像</h3>
-            <p class="portrait-sub">基于你在每一步的真实决策行为生成 —— 不是测验分，是行为证据</p>
+            <h3>软件工程岗位能力画像</h3>
+            <p class="portrait-sub">基于你在 6 个仿真工位中的真实操作、判断、回应和交付行为生成 —— 不是测验分，是行为证据</p>
             <div id="dims" class="dims"></div>
-            <div class="advice" id="advice">完成各工位后，这里会根据你的真实行为给出培养建议。</div>
+            <div class="advice" id="advice">完成各仿真工位后，这里会根据你的真实行为给出岗位能力评价。</div>
+            <div class="portrait-actions">
+              <button id="generate-portrait" class="gen-btn" type="button">完成验收 · 生成实训评价画像</button>
+              <div id="portrait-status" class="portrait-status"></div>
+            </div>
           </div>
         </div>
       </div>

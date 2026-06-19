@@ -21,24 +21,24 @@ export const REQ_SLOTS = [
 
 // 6 个工位。intro 是进入时"砸字"的开场短语：from → to（这一步把什么变成什么）。
 export const NODES = [
-  { id: 1, role: 'AI 客户', title: '客户需求', kind: 'requirements',
-    task: '把客户模糊的想法，问成程序员能照着做的清单。',
-    intro: { from: '需求分析', to: '需求文档', sub: '把客户模糊的想法，变成能照着做的清单' } },
-  { id: 2, role: 'AI 产品经理', title: '拆任务', kind: 'generate', gen: 'userStories', assess: 'userStories',
-    task: '砍掉伪需求，定下第一版（MVP）要做什么。',
-    intro: { from: '任务拆解', to: '功能清单', sub: '砍掉花架子，定下第一版到底做什么' } },
-  { id: 3, role: 'AI 架构师', title: '画结构', kind: 'generate', gen: 'erDiagram', assess: 'erDiagram',
-    task: '看懂 ER 图与接口，找出设计里的漏洞。',
+  { id: 1, role: 'AI 客户', title: '需求澄清工位', kind: 'requirements',
+    task: '把模糊想法问成可开发需求。',
+    intro: { from: '客户想法', to: '需求文档', sub: '把模糊需求问清楚，别急着写代码' } },
+  { id: 2, role: 'AI 产品经理', title: 'MVP 规划工位', kind: 'generate', gen: 'userStories', assess: 'userStories',
+    task: '砍掉伪需求，定下第一版范围。',
+    intro: { from: '需求文档', to: 'MVP 任务书', sub: '别把第一版做大，先定能上线的范围' } },
+  { id: 3, role: 'AI 架构师', title: '架构设计工位', kind: 'generate', gen: 'erDiagram', assess: 'erDiagram',
+    task: '看懂结构与接口，找出设计漏洞。',
     intro: { from: '结构设计', to: 'ER 图 · 接口', sub: '先把数据和接口理清楚，免得写代码返工' } },
-  { id: 4, role: 'AI 编码助手', title: '出代码', kind: 'generate', gen: 'code', assess: 'code',
-    task: '读懂 AI 写的代码，定位该改的地方。',
+  { id: 4, role: 'AI 编码助手', title: '编码实现工位', kind: 'generate', gen: 'code', assess: 'code',
+    task: '读懂 AI 代码，定位修改点。',
     intro: { from: '编码实现', to: '可运行代码', sub: '读懂 AI 写的代码，并知道该改哪儿' } },
   { id: 5, role: 'AI 部署导师', title: '部署上线', kind: 'deploy',
-    task: '判断项目是否具备交付条件，生成上线检查报告。',
+    task: '判断项目能否被别人访问。',
     intro: { from: '本机能跑', to: '别人能访问', sub: '本地能跑 ≠ 已经上线；localhost 链接 ≠ 别人能访问' } },
-  { id: 6, role: 'AI 客户', title: '交付', kind: 'acceptance',
-    task: '走完客户验收，生成你的能力画像。',
-    intro: { from: '客户验收', to: '能力画像', sub: '走完验收，看你这一路练出了什么能力' } },
+  { id: 6, role: 'AI 客户', title: '客户验收工位', kind: 'acceptance',
+    task: '回应修改意见，完成交付闭环。',
+    intro: { from: '客户验收', to: '交付闭环', sub: '客户点头，才算真正交付' } },
 ];
 
 // 每个工位背后的"知识清单"——一条条罗列该学科的核心知识点（标题用大白话的提问式）。
