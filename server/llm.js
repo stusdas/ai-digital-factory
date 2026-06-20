@@ -13,7 +13,12 @@ const BASE_URL = process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.
 export const MODEL = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
 export const IS_MOCK = !API_KEY;
 
-const client = IS_MOCK ? null : new OpenAI({ apiKey: API_KEY, baseURL: BASE_URL });
+const client = IS_MOCK ? null : new OpenAI({
+  apiKey: API_KEY,
+  baseURL: BASE_URL,
+  maxRetries: 3,
+  timeout: 60_000,
+});
 
 if (IS_MOCK) {
   console.log('\n⚠️  未检测到 DEEPSEEK_API_KEY —— 进入【演示模式】，AI 返回的是预设假数据。');
