@@ -135,7 +135,14 @@ export function togglePortrait() {
 
 export function openPortrait() {
   const p = $('portrait-panel');
-  if (p.hidden) togglePortrait();
+  p.hidden = false;
+  updatePortrait();
+  updatePortraitAction();
+}
+
+export function closePortrait() {
+  const p = $('portrait-panel');
+  p.hidden = true;
 }
 
 // --- 雷达图（纯 canvas，不依赖外部库）---

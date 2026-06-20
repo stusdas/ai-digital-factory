@@ -7,7 +7,7 @@ import { NODES, cnNum } from './data.js';
 import { state } from './state.js';
 import { api } from './api.js';
 import { openNode, goHome, closeLesson } from './nodes.js';
-import { bindPortraitGeneration, togglePortrait, updatePortrait } from './portrait.js';
+import { bindPortraitGeneration, closePortrait, openPortrait, updatePortrait } from './portrait.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -66,7 +66,8 @@ function bind() {
   $('start-btn').addEventListener('click', () => openNode(1));
   $('back-btn').addEventListener('click', goHome);
   $('lesson-back').addEventListener('click', () => closeLesson());
-  $('dock-toggle').addEventListener('click', togglePortrait);
+  $('dock-toggle').addEventListener('click', openPortrait);
+  $('portrait-close').addEventListener('click', closePortrait);
 
   // 完成某工位 → 更新画像入口提示
   document.addEventListener('factory:completed', () => {

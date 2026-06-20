@@ -599,6 +599,10 @@ body{margin:0;background:var(--bg)}
 .dock-hint{font-size:11px;color:#b8b6a8;font-weight:400}
 .portrait-panel{pointer-events:auto;position:fixed;bottom:44px;left:0;right:0;background:var(--surface);
   border-top:3px solid var(--brand);padding:28px 48px;max-height:74vh;overflow-y:auto;box-shadow:0 -6px 24px rgba(0,0,0,.1)}
+.portrait-close{position:absolute;top:16px;right:24px;width:34px;height:34px;border:1px solid var(--line);
+  border-radius:50%;background:var(--surface-2);color:var(--ink);font-size:22px;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow)}
+.portrait-close:hover{background:var(--brand-soft);border-color:var(--brand-edge);color:var(--brand)}
 .portrait-grid{display:grid;grid-template-columns:auto 1fr;gap:48px;max-width:1000px;margin:0 auto;align-items:start}
 .portrait-text h3{font-family:var(--serif);margin:0 0 4px;font-size:20px;font-weight:700;color:var(--ink)}
 .portrait-sub{font-size:12px;color:var(--muted);margin:0 0 18px;font-style:italic}
@@ -615,7 +619,7 @@ body{margin:0;background:var(--bg)}
 .advice li{margin:3px 0}
 
 /* ---- 键盘焦点环（可达性：所有可操作元素都要看得见焦点）---- */
-.cta:focus-visible,.gen-btn:focus-visible,.back:focus-visible,.dock-toggle:focus-visible,
+.cta:focus-visible,.gen-btn:focus-visible,.back:focus-visible,.dock-toggle:focus-visible,.portrait-close:focus-visible,
 .splash-enter:focus-visible,.complete .next-node:focus-visible,
 .input-row button:focus-visible,.decision-submit button:focus-visible,
 .three-btns button:focus-visible,.choice:focus-visible,
