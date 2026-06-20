@@ -656,6 +656,26 @@ body{margin:0;background:var(--bg)}
   .ni-word{font-size:34px}.ni-arrow{font-size:30px}.ni-flow{gap:14px}.ni-sub{font-size:14px}
 }
 
+@media (max-width:560px){
+  #factory{width:100%;max-width:none;border-left:0;border-right:0}
+  .topbar{align-items:flex-start;gap:10px;flex-wrap:wrap;padding:14px 16px}
+  .brand{min-width:0;align-items:flex-start}
+  .brand-name{font-size:15px;line-height:1.55;white-space:normal}
+  .player{width:100%;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-left:25px}
+  .player-id{font-size:10.5px}
+  .page{padding:28px 16px}
+  .hero{margin-top:0;padding:48px 28px 36px}
+  .hero h1{font-size:2rem}
+  .flow-grid{grid-template-columns:1fr}
+  .flow-head{align-items:flex-start;line-height:1.7}
+  .floating-stepper{position:static;width:100%;margin-bottom:18px}
+  .floating-stepper .n2-stepper{width:100%;max-width:100%;flex-direction:column;align-items:stretch;gap:8px;
+    overflow:visible;padding:16px;min-height:0}
+  .floating-stepper .n2-step{white-space:normal;line-height:1.45;font-size:14px}
+  .floating-stepper .n2-dot{flex:0 0 28px}
+  .floating-stepper .n2-arrow{align-self:flex-start;width:28px;text-align:center;transform:rotate(90deg);margin:0;font-size:16px}
+}
+
 @media (min-width:821px) and (max-width:980px){
   .floating-stepper{position:sticky;top:72px;left:auto;right:auto;width:auto;margin-bottom:18px}
   .floating-stepper .n2-stepper{flex-direction:row;align-items:center;gap:12px;overflow-x:auto}
